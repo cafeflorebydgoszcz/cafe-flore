@@ -72,3 +72,44 @@ jobs:
           path: flore-test-update.zip
           retention-days: 7
           if-no-files-found: error
+  validate_windows:
+    name: Sprawdzenie aktualizatora Windows
+    needs: checks
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Pobierz kod
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Pobierz paczke aktualizacji
+        uses: actions/download-artifact@v4
+        with:
+          name: flore-test-update
+          path: ci-package
+      - name: Sprawdz oryginalna paczke i zabezpieczenia aktualizatora
+        shell: powershell
+        run: |
+          $updater = Join-Path (Get-Location) 'tools/deploy-test/deploy-test.ps1'
+          $inner = Join-Path (Get-Location) 'ci-package/flore-test-update.zip'
+          powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File $updater -PackagePath $inner -ValidateOnly
+          if ($LASTEXITCODE -ne 0) { throw 'Oryginalna paczka nie przeszla kontroli' }
+          Compress-Archive -LiteralPath $inner -DestinationPath 'outer.zip'
+          powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File $updater -PackagePath 'outer.zip' -ValidateOnly
+          if ($LASTEXITCODE -ne 0) { throw 'Paczka zewnetrzna nie przeszla kontroli' }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          foreach ($badName in @('cafe-flore-test/private/config.php','cafe-flore-test/../cafe-flore/public/index.html','cafe-flore-test/public/assets/unsafe.php')) {
+            Copy-Item -LiteralPath $inner -Destination 'bad.zip' -Force
+            $archive = [IO.Compression.ZipFile]::Open((Join-Path (Get-Location) 'bad.zip'),[IO.Compression.ZipArchiveMode]::Update)
+            try { [void]$archive.CreateEntry($badName) } finally { $archive.Dispose() }
+            powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File $updater -PackagePath 'bad.zip' -ValidateOnly
+            if ($LASTEXITCODE -eq 0) { throw "Niebezpieczna paczka zostala zaakceptowana: $badName" }
+          }
+          $global:LASTEXITCODE = 0
+      - name: Zapisz sprawdzony aktualizator Windows
+        uses: actions/upload-artifact@v4
+        with:
+          name: flore-deploy-windows
+          path: tools/deploy-test/
+          retention-days: 30
+          if-no-files-found: error
