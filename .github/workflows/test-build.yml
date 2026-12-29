@@ -1,0 +1,74 @@
+name: Flore — test i paczka aktualizacji
+on:
+  push:
+    branches: [develop]
+  pull_request:
+    branches: [develop]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Pobierz kod
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Budowanie interfejsu
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+      - name: Testy i kontrola PHP
+        run: |
+          node --experimental-strip-types tests/test-login-url.mjs
+          php --version
+          php tests/test-request-origin.php
+          find public private/src -type f -name '*.php' -print0 | xargs -0 -r -n1 php -l
+      - name: Paczka aktualizacji istniejącej witryny testowej
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile, ZIP_DEFLATED
+          import os
+          root = Path.cwd()
+          files = [
+              root / "public/index.html",
+              root / "public/favicon.svg",
+              root / "public/.htaccess",
+              root / "public/api/.htaccess",
+              root / "public/api/index.php",
+          ]
+          files += sorted((root / "public/assets").rglob("*"))
+          files += sorted((root / "private/src").rglob("*.php"))
+          forbidden = {"config.php", "install-key.txt", "installed.lock", "migration.enc.json", "setup.php"}
+          files = [p for p in files if p.is_file()]
+          if not files or any(p.is_symlink() or p.name in forbidden for p in files):
+              raise SystemExit("Niedozwolony plik w paczce")
+          assert (root / "public/index.html") in files
+          assert (root / "private/src/App.php") in files
+          with ZipFile("flore-test-update.zip", "w", ZIP_DEFLATED) as z:
+              for p in files:
+                  z.write(p, "cafe-flore-test/" + p.relative_to(root).as_posix())
+              z.writestr("PRZECZYTAJ.txt",
+                  "Aktualizacja TYLKO test.flore.brdabikes.pl.\n"
+                  "Kopiuj public/ i private/src/ do cafe-flore-test/.\n"
+                  "Nie ruszaj private/config.php ani bazy. Nie uruchamiaj setup.php.\n"
+                  "Pakiet nie wykonuje migracji bazy i nie wdraża plików automatycznie.\n"
+                  "Commit: " + os.environ.get("GITHUB_SHA", "unknown") + "\n")
+          PY
+      - name: Zapisz paczkę testową
+        uses: actions/upload-artifact@v4
+        with:
+          name: flore-test-update
+          path: flore-test-update.zip
+          retention-days: 7
+          if-no-files-found: error
