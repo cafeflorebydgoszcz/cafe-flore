@@ -5,6 +5,17 @@
 ## Cel
 Jedno wygodne narzędzie codziennej pracy zespołu kawiarni: zadania, standardy, przekazanie zmiany i zgłaszanie problemów. Właściciel ma osobny widok zarządczy. System wspiera SOGA (Novitus), nie zastępuje sprzedaży, fiskalizacji, magazynu ani receptur technologicznych, których źródłem jest POS.
 
+
+## Bieżące priorytety — nie realizować wszystkiego naraz
+
+**Teraz (prace z domu): odbiór podstawowego obiegu zadań na TEST.** Zakończyć rozpoczęte etapy 1–2: widok pracownika, wykonanie wspólnego obowiązku, drugi pracownik widzi aktualny stan, zgłoszenie problemu, widok właściciela, brak dostępu pracownika do administracji. Test na fikcyjnych kontach i zadaniach; wprowadzać wyłącznie poprawki blokujące ten proces. Po odbiorze uzgodnić prostą obsługę dwóch pracowników na jednym POS. Nie rozwijać w tym samym czasie następnych modułów.
+
+**Następna wizyta w kawiarni:** test zintegrowanych powiadomień nad SOGA, przełączania pulpitów i restartu, autostartu i wygody obsługi dotykowej. Bez ingerencji w SOGA i bez zmian systemowych bez odrębnego uzgodnienia.
+
+**Przygotowanie pierwszego wydania:** po akceptacji TEST dopracować cykle, bezpieczną kopię bazy produkcyjnej, aktualizację kodu, sposób przeniesienia uzgodnionych zmian obowiązków i plan cofnięcia. Produkcję wdrożyć wyłącznie po osobnej zgodzie właściciela; zachować aktualne dane pracowników i historię.
+
+**Parking pomysłów (nie są zadaniami na dziś):** 3C komunikaty i potwierdzanie zapoznania się, sugestie świeczek związane z zachodem; opcjonalne przekazanie zmiany (najpierw sprawdzić potrzebę); 4 szkolenia, instrukcje, receptury; 4B HACCP po dostarczeniu dokumentacji; 5 raporty operacyjne; 6/6B współpraca z SOGA, kasa i analizy sprzedaży po audycie bezpieczeństwa. Kontrole lampek są już skonfigurowane na TEST i nie wymagają nowego modułu. Nowe luźne sugestie zapisywać jako pomysły do późniejszego uzgodnienia, nie przerywać nimi aktualnego etapu bez wyraźnej decyzji właściciela.
+
 ## Status bazowy — zakończony
 - [x] Osobne repozytorium i gałąź `develop`.
 - [x] Oddzielna witryna i baza testowa; przeniesione szablony obowiązków, bez kont i historii produkcyjnej.
