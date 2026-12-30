@@ -129,7 +129,7 @@ final class App {
         $date=self::date($date);$this->ensureRecurringTasks($date);$admin=$u['role']==='admin';
         $tasks=$this->all('SELECT t.*,a.name AS assignee_name,c.name AS completed_name FROM flore_tasks t LEFT JOIN flore_members a ON a.id=t.assignee_id LEFT JOIN flore_members c ON c.id=t.completed_by WHERE t.deleted=0 AND t.day=? AND '.self::scheduledPredicate().($admin?'':' AND (t.assignee_id=? OR t.assignee_id IS NULL)')." ORDER BY t.time,COALESCE(CAST(JSON_UNQUOTE(JSON_EXTRACT(t.checklist_meta,'$.sortOrder')) AS UNSIGNED),0),t.created_at",$admin?[$date]:[$date,$u['id']]);
         $members=$this->all($admin?'SELECT id,name,role,active,created_at FROM flore_members ORDER BY role,name':'SELECT id,name,role,active FROM flore_members WHERE active=1 ORDER BY name');
-        $events=$this->all('SELECT e.*,m.name AS actor_name FROM flore_events e JOIN flore_members m ON m.id=e.actor_id'.($admin?'':' WHERE e.actor_id=?').' ORDER BY e.created_at DESC LIMIT 300',$admin?[]:[$u['id']]);
+        $events=$admin?$this->all('SELECT e.*,m.name AS actor_name FROM flore_events e JOIN flore_members m ON m.id=e.actor_id ORDER BY e.created_at DESC LIMIT 300'):[];
         $routines=$admin?$this->all("SELECT r.*,m.name AS assignee_name FROM flore_routines r LEFT JOIN flore_members m ON m.id=r.assignee_id ORDER BY r.active DESC,r.category,r.time,COALESCE(CAST(JSON_UNQUOTE(JSON_EXTRACT(r.checklist_meta,'$.sortOrder')) AS UNSIGNED),0),r.created_at"):[];
         return ['user'=>$u,'tasks'=>$tasks,'members'=>$members,'events'=>$events,'routines'=>$routines,'cafeName'=>$this->one('SELECT cafe_name FROM flore_settings WHERE id=1')['cafe_name']??'Cafe Flore'];
     }
