@@ -68,7 +68,7 @@ final class App {
         $f=['title'=>self::text($d['title']??null,'nazwa zadania'),'description'=>self::text($d['description']??'','opis',1500,false),'time'=>self::text($d['time']??'','godzina',5,false),'category'=>$d['category']??'','priority'=>$d['priority']??'normal','assignee_id'=>empty($d['assigneeId'])?null:self::text($d['assigneeId'],'pracownik',80),'checklist_meta'=>self::metadata($d['checklist']??null)];
         if($f['time']!==''&&!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/D',$f['time']))throw new ApiError(400,'Nieprawidłowa godzina.');
         if(!in_array($f['category'],self::CATEGORIES,true))throw new ApiError(400,'Wybierz kategorię.');
-        if($f['category']==='tidy'&&$f['time']==='')throw new ApiError(400,'Ustaw godzinę kontroli TIDY.');
+        if($f['category']==='tidy'&&$f['time']==='')throw new ApiError(400,'Ustaw godzinę kontroli porządku.');
         if($f['category']==='production'&&!empty(json_decode($f['checklist_meta']??'null',true)['requiresValue']))throw new ApiError(400,'Kontrola produkcji nie jest pomiarem temperatury.');
         if(!in_array($f['priority'],['normal','high'],true))throw new ApiError(400,'Wybierz priorytet.');return $f;
     }
@@ -139,7 +139,7 @@ final class App {
     public static function requireTidyWindow(array $task,string $status,?DateTimeImmutable $now=null):void{
         if($task['category']!=='tidy'||$status!=='done')return;
         $zone=new DateTimeZone('Europe/Warsaw');$now=($now??new DateTimeImmutable('now',$zone))->setTimezone($zone);
-        if(!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/D',$task['time']))throw new ApiError(400,'Kontrola TIDY wymaga godziny.');
+        if(!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/D',$task['time']))throw new ApiError(400,'Kontrola porządku wymaga godziny.');
         $scheduled=new DateTimeImmutable($task['day'].' '.$task['time'],$zone);
         if($scheduled->format('Y-m-d')>$now->format('Y-m-d')||$now<$scheduled->modify('-10 minutes'))throw new ApiError(400,'Ten obchód można potwierdzić najwcześniej 10 minut przed terminem.');
     }
