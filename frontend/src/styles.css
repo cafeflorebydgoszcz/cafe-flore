@@ -287,3 +287,48 @@ button.employee-zone-header:focus-visible{outline:2px solid #41684e;outline-offs
 .employee-preview-notice label{display:grid;gap:5px;font-size:12px;font-weight:600;min-width:180px;max-width:100%}
 .employee-preview-notice select{width:100%;max-width:100%;min-height:44px;border:1px solid #b6c8af;background:#fff;color:#355543;border-radius:8px;padding:8px 10px;font-size:14px}
 @media(max-width:760px){.main-content .page-heading:has(.owner-heading-actions){flex-wrap:wrap}.owner-heading-actions{justify-content:flex-start;width:100%}.owner-heading-actions .button{font-size:12px;padding:10px 12px}.employee-preview-notice>div{min-width:0;flex-basis:100%}.employee-preview-notice label{width:100%}}
+
+/* Communication cards are deliberately not task checkboxes or progress indicators. */
+.owner-announcements{display:grid;gap:18px;max-width:1100px}
+.announcement-toolbar{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.announcement-toolbar>p{color:#576c53;font-size:14px;max-width:550px;line-height:1.55}
+.announcement-toolbar>div,.announcement-row-actions,.announcement-form-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.announcement-list,.announcement-editor{background:#fff;border:1px solid #dfe6d9;border-radius:13px;overflow:hidden}
+.announcement-list>h2{font-size:17px;font-weight:600;color:#355543;padding:15px 20px;border-bottom:1px solid #e6ece2;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.announcement-list>h2 small{font-size:12px;font-weight:400;color:#647661}
+.announcement-editor{padding:20px;display:grid;gap:15px}
+.announcement-editor>h2{font-size:20px;font-weight:600;color:#355543}
+.announcement-editor label{display:grid;gap:6px;color:#405c45;font-size:13px;font-weight:600;min-width:0}
+.announcement-editor input:not([type=checkbox]),.announcement-editor textarea,.announcement-editor select{width:100%;border:1px solid #d2decd;border-radius:8px;background:white;padding:10px;color:#355543;font-size:14px;min-height:44px}
+.announcement-editor textarea{resize:vertical;min-height:90px}
+.announcement-editor fieldset{border:0;min-width:0;padding:0}
+.announcement-editor legend{font-size:13px;font-weight:600;color:#405c45;margin-bottom:8px}
+.announcement-weekdays{display:flex;gap:6px;flex-wrap:wrap}
+.announcement-weekdays label,.announcement-editor label.announcement-active{display:flex;align-items:center;gap:7px;min-height:38px;flex-wrap:wrap}
+.announcement-weekdays label{border:1px solid #d2decd;border-radius:8px;padding:7px 10px}
+.announcement-editor input[type=checkbox]{accent-color:#41684e;width:18px;height:18px}
+.announcement-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(158px,1fr));gap:12px}
+.announcement-form-actions{justify-content:flex-end}
+.announcement-help{font-size:13px;color:#647661;line-height:1.5}
+.announcement-row{display:flex;justify-content:space-between;align-items:flex-start;gap:15px;padding:16px 20px;border-bottom:1px solid #edf1e9}
+.announcement-row:last-child{border-bottom:0}
+.announcement-row-copy{min-width:0;flex:1;display:grid;gap:6px;overflow-wrap:anywhere}
+.announcement-row-copy>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.announcement-row-copy strong{font-size:16px;color:#355543}
+.announcement-row-copy p{font-size:14px;color:#485e45;line-height:1.45;white-space:pre-wrap}
+.announcement-row-copy small{color:#63765f;font-size:12px}
+.announcement-status{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;font-size:12px;padding:4px 8px;border-radius:6px;background:#eeeae3;color:#7a624b}
+.announcement-status.active{background:#e2ecdc;color:#41684e}
+.announcement-empty{padding:24px;display:grid;justify-items:center;gap:8px;text-align:center;color:#60745b;font-size:14px}
+.announcement-error,.announcement-success{display:flex;align-items:center;gap:8px;font-size:13px;line-height:1.5;padding:11px 13px;border-radius:8px;overflow-wrap:anywhere}
+.announcement-error{background:#f9eae0;color:#884d31}.announcement-success{background:#e2ecdc;color:#355543}
+.announcement-error svg,.announcement-success svg{flex-shrink:0}
+.employee-announcements{margin:0 0 18px;display:grid;gap:8px}
+.employee-announcements>h2{display:flex;align-items:center;gap:7px;color:#405c45;font-size:16px;font-weight:600}
+.employee-announcement{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px;border:1px solid #c9d7c3;border-radius:12px;background:#f0f4eb}
+.employee-announcement>div{flex:1;min-width:0;overflow-wrap:anywhere;display:grid;gap:6px}
+.employee-announcement h3{font-size:17px;color:#355543;font-weight:600}
+.employee-announcement p{white-space:pre-wrap;font-size:15px;line-height:1.5;color:#435b42}
+.employee-announcement small{font-size:12px;color:#61765f}
+.employee-announcement .button{min-height:48px;white-space:normal;flex-shrink:0}
+@media(max-width:760px){.employee-announcement,.announcement-row{flex-direction:column;align-items:stretch}.employee-announcement .button{width:100%}.announcement-row-actions{justify-content:flex-start}.announcement-editor{padding:14px}.announcement-row{padding:14px}.mobile-nav{overflow-x:auto;justify-content:flex-start}.mobile-nav>button{flex:1 0 58px;min-width:58px}.mobile-nav>button span{font-size:9px}}

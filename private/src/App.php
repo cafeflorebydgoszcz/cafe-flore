@@ -233,7 +233,7 @@ final class App {
         return $this->transaction(function(){ $tables=[];foreach(self::TABLES as $table)$tables[$table]=$this->all('SELECT * FROM flore_'.$table);return ['format'=>'cafe-flore-data','version'=>1,'exported_at'=>self::now(),'tables'=>$tables];});
     }
     public function dispatch(string $route,string $method,array $d):array{
-        $allowed=['auth'=>['GET','POST','DELETE'],'data'=>['GET'],'tasks'=>['POST','PATCH','DELETE'],'members'=>['POST','PATCH'],'routines'=>['POST','PATCH'],'routine-plan'=>['POST'],'pos-device'=>['GET','POST'],'pos-pair'=>['POST'],'pos-feed'=>['GET'],'settings'=>['PATCH'],'export'=>['GET']];
+        $allowed=['auth'=>['GET','POST','DELETE'],'data'=>['GET'],'tasks'=>['POST','PATCH','DELETE'],'members'=>['POST','PATCH'],'routines'=>['POST','PATCH'],'routine-plan'=>['POST'],'pos-device'=>['GET','POST'],'pos-pair'=>['POST'],'pos-feed'=>['GET'],'announcements'=>['GET','POST','PATCH'],'announcement-ack'=>['POST'],'settings'=>['PATCH'],'export'=>['GET']];
         if(!isset($allowed[$route]))throw new ApiError(404,'Nie znaleziono strony.');if(!in_array($method,$allowed[$route],true)){header('Allow: '.implode(', ',$allowed[$route]));throw new ApiError(405,'Niedozwolona metoda.');}
         if($route==='auth')return $this->auth($method,$d);
         if(in_array($route,['pos-device','pos-pair','pos-feed'],true)){
@@ -244,6 +244,7 @@ final class App {
         }
         $u=$this->user();
         if($route==='routine-plan'){require_once __DIR__.'/RoutinePlan.php';return RoutinePlan::execute($this,$d,$u);}
+        if(in_array($route,['announcements','announcement-ack'],true)){require_once __DIR__.'/Announcements.php';$ann=new Announcements($this);return $route==='announcement-ack'?$ann->acknowledge($d,$u):$ann->manage($method,$d,$u);}
         if($route==='data')return $this->data($u,(string)($_GET['day']??''));
         if($route==='tasks')return $this->tasks($method,$d,$u);if($route==='routines')return $this->routines($method,$d,$u);if($route==='members')return $this->members($method,$d,$u);
         self::admin($u);if($route==='export')return $this->export();

@@ -57,3 +57,5 @@ ok(count(array_filter($data['events'],fn($e)=>$e['action']==='problem_reported'&
 $status($problem,1,'done');$status($shared,1,'todo');
 ok($index($call('data'))[$problem]['status']==='done'&&$index($call('data'))[$shared]['status']==='todo','Owner resolution failed');
 echo "Employee workflow: isolated MySQL, authenticated role separation, shared state, completion attribution, issue visibility and resolution, forbidden operations passed.\n";
+
+require __DIR__."/test-announcements.php";
