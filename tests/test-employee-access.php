@@ -42,3 +42,18 @@ $owner=$app->data(['id'=>'owner','role'=>'admin'],'2026-12-30');
 check($owner['events']===[['id'=>'test_event']],'Owner history missing');
 check($owner['routines']===[['id'=>'test_routine']],'Owner routine list missing');
 echo "Employee access: all tests passed.\n";
+
+
+// Production uses the existing completion note and status; validate the two explicit outcomes.
+foreach(['Sprawdzono — zapas wystarcza','Przygotowano / uzupełniono'] as $outcome)App::requireProductionOutcome('production','done',$outcome);
+try{App::requireProductionOutcome('production','done','');throw new RuntimeException('Production accepted without outcome');}catch(CafeFlore\ApiError $e){check($e->status===400,'Missing stock outcome was not rejected');}
+App::requireProductionOutcome('production','issue','Brakuje składnika');
+App::requireProductionOutcome('opening','done','');
+foreach(['production','tidy'] as $category){$fields=App::taskFields(['title'=>'Test','category'=>$category,'time'=>'13:00']);check($fields['category']===$category,'New category rejected');}
+echo "Production outcomes and categories: passed.\n";
+
+$tidy=['category'=>'tidy','day'=>'2026-12-30','time'=>'13:00'];
+try{App::requireTidyWindow($tidy,'done',new DateTimeImmutable('2026-12-30T11:49:00Z'));throw new RuntimeException('Early TIDY permitted');}catch(CafeFlore\ApiError $e){check($e->status===400,'Early TIDY not blocked');}
+App::requireTidyWindow($tidy,'done',new DateTimeImmutable('2026-12-30T11:50:00Z'));
+App::requireTidyWindow($tidy,'issue',new DateTimeImmutable('2026-12-30T11:00:00Z'));
+echo "TIDY confirmation window: passed.\n";
