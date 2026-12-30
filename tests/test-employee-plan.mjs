@@ -24,4 +24,6 @@ assert.deepEqual(sectionPlan(stages[0].tasks, true).map(g => [g.name,g.tasks.map
 assert.deepEqual(sectionPlan([tasks[0],tasks[4],tasks[1]], false).map(g => [g.name,g.tasks.map(t => t.id)]), [["Bar",["a","b"]],["Kuchnia",["e"]]]);
 assert.equal(progressOf([{...tasks[0],status:"todo",checklist_meta:"invalid"}]).requiredRemaining,1);
 assert.equal(sectionPlan([{...tasks[0],checklist_meta:'{"section":5}'}],false)[0].name,"Pozostałe");
+assert.deepEqual(stagePlan([task("p","production"),task("t","tidy")],day).map(s=>s.id), ["opening","production","day","tidy","closing","weekly_cleaning"]);
 console.log("Employee plan: all tests passed.");
+
