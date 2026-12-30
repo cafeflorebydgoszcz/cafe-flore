@@ -274,3 +274,16 @@ button.employee-zone-header:focus-visible{outline:2px solid #41684e;outline-offs
 .employee-zone-chevron{flex-shrink:0;transform:rotate(0deg)}
 .employee-zone-chevron.expanded{transform:rotate(180deg)}
 @media(max-width:640px){.employee-zone-header{gap:8px;padding:12px}.employee-zone-name{font-size:16px}.employee-zone-status{gap:5px}}
+
+/* Read-only owner preview, separate from the employee account and notification state. */
+.owner-heading-single{display:contents}
+.owner-heading-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.owner-heading-actions .button{white-space:nowrap;min-height:44px}
+.employee-preview-notice{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;background:#f0f4eb;border:1px solid #c8d6bf;border-radius:12px;padding:14px 16px;margin-bottom:22px;color:#355543}
+.employee-preview-notice>div{flex:1;min-width:220px}
+.employee-preview-notice strong{display:flex;align-items:center;gap:7px;font-size:15px;line-height:1.35}
+.employee-preview-notice strong svg{flex-shrink:0}
+.employee-preview-notice p{font-size:13px;line-height:1.5;margin:6px 0 0;color:#526b50}
+.employee-preview-notice label{display:grid;gap:5px;font-size:12px;font-weight:600;min-width:180px;max-width:100%}
+.employee-preview-notice select{width:100%;max-width:100%;min-height:44px;border:1px solid #b6c8af;background:#fff;color:#355543;border-radius:8px;padding:8px 10px;font-size:14px}
+@media(max-width:760px){.main-content .page-heading:has(.owner-heading-actions){flex-wrap:wrap}.owner-heading-actions{justify-content:flex-start;width:100%}.owner-heading-actions .button{font-size:12px;padding:10px 12px}.employee-preview-notice>div{min-width:0;flex-basis:100%}.employee-preview-notice label{width:100%}}

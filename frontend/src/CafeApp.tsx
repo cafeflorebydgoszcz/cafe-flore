@@ -5,7 +5,7 @@ import { AlertTriangle, ArrowRightLeft, Bell, Brush, ArrowDownToLine, ArrowLeft,
 import { readChecklist, temperatureLabels, type ChecklistMeta } from "@/lib/checklist-types";
 import OwnerOverview from "./OwnerOverview";
 import { loginRedirect } from "@/lib/login-url";
-import { stagePlan, progressOf, sectionPlan, sectionOverview } from "@/lib/employee-plan";
+import { stagePlan, progressOf, sectionPlan, sectionOverview, employeePreview } from "@/lib/employee-plan";
 import { reminderPlan, readyReminders, unsentReminders, changeReminderState, parseReminderState, tidyTimes, tidyPreset, tidyWindowOpen, type Reminder, type ReminderState } from "@/lib/employee-reminders";
 
 type User = { id:string; name:string; role:"admin"|"employee"; active:number };
@@ -50,7 +50,10 @@ export default function CafeApp() {
   const [productionTask,setProductionTask]=useState<Task|null>(null);
   const [tidySetup,setTidySetup]=useState(false);
   const [routinePlanOpen,setRoutinePlanOpen]=useState(false);
+  const [previewOpen,setPreviewOpen]=useState(false);
+  const [previewSelection,setPreviewSelection]=useState("");
   const admin=user?.role==="admin";
+  useEffect(()=>{setPreviewOpen(false);setPreviewSelection("");},[user?.id,user?.role]);
   useEffect(()=>{
     let redirecting=false;
     api("auth").then(r=>{
@@ -131,6 +134,10 @@ export default function CafeApp() {
     {problemTask&&<ProblemModal task={problemTask} busy={busy} onClose={()=>setProblemTask(null)} onSave={note=>setTaskStatus(problemTask,"issue",note)}/>}
     {deleteTask&&<Modal title="Usunąć to zadanie?" subtitle={deleteTask.recurrence_id?"Usuwasz tylko zadanie z tego dnia. Cykl i historia pozostaną zapisane.":"Historia wykonania i aktywności pozostanie dostępna."} onClose={()=>setDeleteTask(null)}><p className="delete-title">{deleteTask.title}</p><div className="modal-actions"><button className="button secondary" onClick={()=>setDeleteTask(null)}>Zostaw zadanie</button><button className="button danger" disabled={busy} onClick={async()=>{if(await mutate("tasks","DELETE",{id:deleteTask.id,version:deleteTask.version},"Zadanie usunięte."))setDeleteTask(null);}}><Trash2 size={16}/> Usuń zadanie</button></div></Modal>}
   </>;
+  if(admin&&previewOpen){
+    const preview=employeePreview(tasks,members,previewSelection);
+    return <EmployeeWorkspace key={"preview:"+selectedDay} user={user} cafeName={cafeName} selectedDay={selectedDay} tasks={preview.tasks} loading={loadedDay!==selectedDay} freshAt={freshAt} busy={busy} error={error} onRetry={()=>load()} onLogout={()=>{setPreviewOpen(false);}} onDayChange={day=>{setError("");setSelectedDay(day);}} onShiftDay={delta=>{setError("");changeDay(delta);}} onOpenTask={()=>{}} onComplete={()=>{}} onReopen={()=>{}} onProblem={()=>{}} preview={{members:preview.available,memberId:preview.memberId,onSelect:setPreviewSelection}}/>;
+  }
   if(!admin)return <>
     <EmployeeWorkspace key={user.id+":"+selectedDay} user={user} cafeName={cafeName} selectedDay={selectedDay} tasks={loadedDay===selectedDay?tasks:[]} loading={loadedDay!==selectedDay} freshAt={freshAt} busy={busy} error={error} onRetry={()=>load()} onLogout={logout} onDayChange={day=>{setError("");setSelectedDay(day);}} onShiftDay={delta=>{setError("");changeDay(delta);}} onOpenTask={setTaskModal} onComplete={completeTask} onReopen={t=>setTaskStatus(t,"todo")} onProblem={reportProblem}/>
     {overlays}
@@ -139,7 +146,7 @@ export default function CafeApp() {
   return <div className="app-shell"><aside className="sidebar"><Brand/><div className="workspace-switch"><span className="cafe-icon"><Coffee size={20}/></span><span><strong>{cafeName}</strong><small>Zadania pracowników</small></span><span className="online-dot" title="Zalogowano"/></div><span className="nav-caption">NAWIGACJA</span><nav>{nav.map(n=><button key={n.id} className={page===n.id?"nav-link active":"nav-link"} onClick={()=>{if(n.id==="tasks")showTasks();else{setPage(n.id);setQuery("");setPerson("all");}}}><n.icon size={19} strokeWidth={1.7}/><span>{n.label}</span>{n.id==="tasks"&&remaining>0&&<b>{remaining}</b>}</button>)}</nav><div className="sidebar-bottom">{admin&&<button className={page==="settings"?"nav-link active":"nav-link"} onClick={()=>setPage("settings")}><Settings2 size={18}/> Ustawienia</button>}<div className="sidebar-user"><Avatar name={user.name}/><span><strong>{user.name}</strong><small>{admin?"Właściciel kawiarni":"Pracownik kawiarni"}</small></span><button onClick={logout} className="icon-button" aria-label="Wyloguj się"><LogOut size={18}/></button></div></div></aside>
     <div className="main-shell"><header className="topbar"><div className="breadcrumb"><span>{cafeName}</span><ChevronRight size={13}/><strong>{page==="settings"?"Ustawienia":nav.find(n=>n.id===page)?.label}</strong></div><div className="topbar-right"><span className="role-tag"><ShieldCheck size={14}/>{admin?"Właściciel":"Pracownik"}</span><Avatar name={user.name}/><button className="mobile-logout icon-button" onClick={logout} aria-label="Wyloguj się"><LogOut size={18}/></button></div></header>
     <main className="main-content">{error&&<div className="error-banner" role="alert"><span>{error}</span><button className="text-button" onClick={()=>{setError("");load();}}>Odśwież</button><button className="icon-button" onClick={()=>setError("")} aria-label="Zamknij komunikat"><X size={16}/></button></div>}
-    <div className="page-heading"><div><h1>{page==="today"?"Przegląd dnia":page==="tasks"?"Zadania":page==="routines"?"Zadania cykliczne":page==="team"?"Zespół":page==="history"?"Historia aktywności":"Ustawienia"}</h1>{page==="routines"&&<p>Oddzielne zadanie na każdy termin. Edycja i wstrzymanie cyklu obowiązują od następnego dnia.</p>}</div>{admin&&page!=="settings"&&<button className="button primary" onClick={()=>page==="team"?setMemberModal("new"):page==="routines"?setRoutineModal("new"):page==="history"?exportHistory():setTaskModal("new")}>{page==="team"?<><Plus size={18}/> Dodaj pracownika</>:page==="routines"?<><Plus size={18}/> Dodaj cykliczne</>:page==="history"?<><ArrowDownToLine size={17}/> Eksportuj historię</>:<><Plus size={18}/> Dodaj zadanie</>}</button>}</div>
+    <div className="page-heading"><div><h1>{page==="today"?"Przegląd dnia":page==="tasks"?"Zadania":page==="routines"?"Zadania cykliczne":page==="team"?"Zespół":page==="history"?"Historia aktywności":"Ustawienia"}</h1>{page==="routines"&&<p>Oddzielne zadanie na każdy termin. Edycja i wstrzymanie cyklu obowiązują od następnego dnia.</p>}</div>{admin&&page!=="settings"&&<div className={page==="today"?"owner-heading-actions":"owner-heading-single"}>{page==="today"&&<button className="button secondary" disabled={busy} onClick={()=>{setPreviewSelection("");setPreviewOpen(true);}}><Users size={18}/> Podgląd pracownika</button>}<button className="button primary" onClick={()=>page==="team"?setMemberModal("new"):page==="routines"?setRoutineModal("new"):page==="history"?exportHistory():setTaskModal("new")}>{page==="team"?<><Plus size={18}/> Dodaj pracownika</>:page==="routines"?<><Plus size={18}/> Dodaj cykliczne</>:page==="history"?<><ArrowDownToLine size={17}/> Eksportuj historię</>:<><Plus size={18}/> Dodaj zadanie</>}</button></div>}</div>
 
     {(page==="today"||page==="tasks")&&<><div className="day-controls"><div className="date-switch"><button className="icon-button" onClick={()=>changeDay(-1)} aria-label="Poprzedni dzień"><ChevronLeft size={17}/></button><label className="date-picker"><span>{selectedDay===today()?"Dzisiaj, ":""}{dateLabel(selectedDay)}</span><ChevronDown size={14}/><input type="date" aria-label="Wybierz dzień" value={selectedDay} onChange={e=>{if(e.target.value)setSelectedDay(e.target.value);}}/></label><button className="icon-button" onClick={()=>changeDay(1)} aria-label="Następny dzień"><ChevronRight size={17}/></button></div><div className="day-week"><span>{dateLabel(selectedDay,{weekday:"long"})}</span>{selectedDay!==today()&&<button className="text-button" onClick={()=>setSelectedDay(today())}>Dzisiaj</button>}</div></div>
     {loadedDay!==selectedDay?<Empty icon={loading?LoaderCircle:ListTodo} title={dataFault&&!loading?"Nie udało się pobrać planu dnia":"Ładujemy plan dnia…"}>{dataFault&&!loading?<button className="button secondary" onClick={()=>load()}>Spróbuj ponownie</button>:"Jeszcze chwila."}</Empty>:page==="today"?<OwnerOverview key={selectedDay} tasks={tasks} selectedDay={selectedDay} serverNow={data?.serverNow} stale={dataFault} categories={categories} onOpenTask={setTaskModal} onShowTasks={showTasks} onRefresh={()=>load()}/>:<>
@@ -177,9 +184,10 @@ type EmployeeWorkspaceProps = {
   onComplete: (task: Task) => void;
   onReopen: (task: Task) => void;
   onProblem: (task: Task) => void;
+  preview?: { members: User[]; memberId: string; onSelect: (id:string)=>void };
 };
 
-function EmployeeWorkspace({user,cafeName,selectedDay,tasks,loading,freshAt,busy,error,onRetry,onLogout,onDayChange,onShiftDay,onOpenTask,onComplete,onReopen,onProblem}:EmployeeWorkspaceProps) {
+function EmployeeWorkspace({user,cafeName,selectedDay,tasks,loading,freshAt,busy,error,onRetry,onLogout,onDayChange,onShiftDay,onOpenTask,onComplete,onReopen,onProblem,preview}:EmployeeWorkspaceProps) {
   const [stage,setStage]=useState<string|null>(null);
   const [hideDone,setHideDone]=useState(false);
   const [query,setQuery]=useState("");
@@ -200,16 +208,23 @@ function EmployeeWorkspace({user,cafeName,selectedDay,tasks,loading,freshAt,busy
   function openStage(id:string|null){setStage(id);setHideDone(false);setQuery("");setExpandedSections(new Set());window.scrollTo({top:0,behavior:"instant"});}
   useEffect(()=>{headingRef.current?.focus({preventScroll:true});},[stage]);
 
+  const TaskInfo=preview?"div":"button";
   return <div className="employee-shell">
     <header className="employee-header">
       <Brand small/>
       <div className="employee-account">
-        <Avatar name={user.name}/>
-        <span className="employee-account-name">{user.name}</span>
-        <button className="employee-logout" disabled={busy} onClick={onLogout}><LogOut size={18}/><span>Zmień użytkownika</span></button>
+        {preview?<button className="employee-logout owner-preview-exit" onClick={onLogout}><ArrowLeft size={18}/><span>Wróć do panelu</span></button>:<>
+          <Avatar name={user.name}/>
+          <span className="employee-account-name">{user.name}</span>
+          <button className="employee-logout" disabled={busy} onClick={onLogout}><LogOut size={18}/><span>Zmień użytkownika</span></button>
+        </>}
       </div>
     </header>
     <main className="employee-main">
+      {preview&&<section className="employee-preview-notice" aria-label="Podgląd pracownika">
+        <div><strong><ShieldCheck size={19}/> Podgląd pracownika · tylko do odczytu</strong><p>Nie zmieniasz konta. Odhaczanie, zgłaszanie problemów i powiadomienia są tutaj wyłączone.</p></div>
+        <label>Lista zadań<select aria-label="Podgląd listy pracownika" value={preview.memberId} onChange={e=>preview.onSelect(e.target.value)}><option value="">Zadania wspólne</option>{preview.members.map(member=><option key={member.id} value={member.id}>{member.name}</option>)}</select></label>
+      </section>}
       <div className="employee-daybar">
         <div><p className="employee-cafe">{cafeName}</p><h1 ref={headingRef} tabIndex={-1}>{activeStage?stageInfo(activeStage.id).name:"Plan zmiany"}</h1></div>
         <div className="employee-date-controls">
@@ -220,7 +235,7 @@ function EmployeeWorkspace({user,cafeName,selectedDay,tasks,loading,freshAt,busy
         </div>
       </div>
       {error&&<div className="employee-error" role="alert"><AlertTriangle size={20}/><span>{error}</span><button disabled={busy} onClick={onRetry}>Odśwież</button></div>}
-      {!loading&&<EmployeeReminders tasks={tasks} selectedDay={selectedDay} freshAt={freshAt} error={error} onOpenStage={openStage}/>}
+      {!preview&&!loading&&<EmployeeReminders tasks={tasks} selectedDay={selectedDay} freshAt={freshAt} error={error} onOpenStage={openStage}/>}
       {loading?<div className="employee-empty" role="status">{error?<><AlertTriangle size={28}/><h2>Nie udało się pobrać planu</h2></>:<><LoaderCircle className="spin" size={28}/><h2>Ładujemy plan dnia…</h2></>}</div>:!activeStage?<>
         <section className="employee-progress" aria-label="Postęp dnia">
           <div className="employee-progress-copy"><span>Postęp dnia</span><strong>{total.done}<small> / {total.total}</small></strong><span>wykonanych obowiązków</span></div>
@@ -271,15 +286,15 @@ function EmployeeWorkspace({user,cafeName,selectedDay,tasks,loading,freshAt,busy
             const locked=isDone&&task.completed_by!==user.id;
             const early=!isDone&&!tidyWindowOpen(task,new Date());
             return <article className={"employee-task task-"+task.status} key={task.id}>
-              <button className="employee-task-check" role="checkbox" aria-checked={isDone} aria-label={(isDone?locked?"Wykonane: ":"Cofnij wykonanie: ":"Oznacz jako wykonane: ")+task.title} disabled={busy||locked||early} onClick={()=>isDone?onReopen(task):onComplete(task)}>{isDone?<Check size={24}/>:isIssue?<AlertTriangle size={21}/>:task.status==="doing"?<Clock3 size={21}/>:null}</button>
-              <button className="employee-task-info" onClick={()=>onOpenTask(task)}>
+              <button className="employee-task-check" role="checkbox" aria-checked={isDone} aria-label={(preview?(isDone?"Wykonane: ":"Stan zadania: "):isDone?locked?"Wykonane: ":"Cofnij wykonanie: ":"Oznacz jako wykonane: ")+task.title} disabled={Boolean(preview)||busy||locked||early} onClick={preview?undefined:()=>isDone?onReopen(task):onComplete(task)}>{isDone?<Check size={24}/>:isIssue?<AlertTriangle size={21}/>:task.status==="doing"?<Clock3 size={21}/>:null}</button>
+              <TaskInfo className="employee-task-info" onClick={preview?undefined:()=>onOpenTask(task)}>
                 <strong>{task.title}</strong>
                 {task.description&&<span className="employee-task-description">{task.description}</span>}
                 <span className="employee-task-meta">{meta?.required===false&&<span>Opcjonalne</span>}{meta?.requiresValue&&<span>Pomiar temperatur</span>}{task.priority==="high"&&!isDone&&<span className="employee-important">Ważne</span>}{task.time&&<span><Clock3 size={14}/>{task.time}</span>}{early&&<span>Dostępne od 10 min przed terminem</span>}{task.assignee_name&&<span>{task.assignee_name}</span>}{task.status==="doing"&&<span>W trakcie</span>}{isDone&&<span>Wykonane: {task.completed_name||"—"}{task.completed_at?" · "+shortTime(task.completed_at):""}</span>}{isIssue&&<span className="employee-important">Zgłoszony problem</span>}</span>
                 {task.note&&(isDone||isIssue)&&<span className="employee-task-note">{task.note}</span>}
-              </button>
-              {!isDone&&<button className={"employee-problem "+(isIssue?"reported":"")} disabled={busy} aria-label={(isIssue?"Pokaż problem: ":"Zgłoś problem: ")+task.title} onClick={()=>onProblem(task)}><AlertTriangle size={20}/><span>Problem</span></button>}
-              <button className="employee-task-detail" aria-label={"Szczegóły: "+task.title} onClick={()=>onOpenTask(task)}><ChevronRight size={20}/></button>
+              </TaskInfo>
+              {!isDone&&<button className={"employee-problem "+(isIssue?"reported":"")} disabled={Boolean(preview)||busy} aria-label={(isIssue?"Pokaż problem: ":"Zgłoś problem: ")+task.title} onClick={preview?undefined:()=>onProblem(task)}><AlertTriangle size={20}/><span>Problem</span></button>}
+              <button className="employee-task-detail" aria-label={"Szczegóły: "+task.title} disabled={Boolean(preview)} onClick={preview?undefined:()=>onOpenTask(task)}><ChevronRight size={20}/></button>
             </article>;
           })}
         </section>;})}

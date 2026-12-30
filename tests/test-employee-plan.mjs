@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { stagePlan, progressOf, sectionPlan, sectionOverview } from "../frontend/src/lib/employee-plan.ts";
+import { stagePlan, progressOf, sectionPlan, sectionOverview, employeePreview } from "../frontend/src/lib/employee-plan.ts";
 const day = "2026-12-30";
 const task = (id, category, status = "todo", section = "", required = true, date = day) => ({
   id, category, status, day: date, checklist_meta: JSON.stringify({ section, required })
@@ -44,5 +44,18 @@ assert.deepEqual(sectionOverview(closing,[closing[2]],false).map(z=>[z.name,z.ta
 assert.deepEqual(sectionOverview(closing,[],false),[]);
 assert.deepEqual(sectionOverview(closing,[closing[4]],true),[]);
 assert.equal(sectionOverview(closing,[closing[5]],false)[0].name,"Pozostałe");
-console.log("Employee plan: all tests passed.");
+const team = [{id:"person-a",role:"employee",active:1},{id:"person-b",role:"employee",active:1},{id:"disabled",role:"employee",active:0},{id:"owner",role:"admin",active:1}];
+const assignments = [{id:"shared",assignee_id:null},{id:"a",assignee_id:"person-a"},{id:"b",assignee_id:"person-b"},{id:"inactive",assignee_id:"disabled"},{id:"manager",assignee_id:"owner"}];
+const shared = employeePreview(assignments,team,"");
+assert.deepEqual(shared.available.map(m=>m.id),["person-a","person-b"]);
+assert.deepEqual(shared.tasks.map(t=>t.id),["shared"]);
+assert.deepEqual(employeePreview(assignments,team,"person-a").tasks.map(t=>t.id),["shared","a"]);
+assert.deepEqual(employeePreview(assignments,team,"person-b").tasks.map(t=>t.id),["shared","b"]);
+for(const invalid of ["disabled","owner","unknown"]){
+  const p = employeePreview(assignments,team,invalid);
+  assert.equal(p.memberId,"");
+  assert.deepEqual(p.tasks.map(t=>t.id),["shared"]);
+}
+assert.deepEqual(employeePreview([],[],"person-a").tasks,[]);
+console.log("Employee plan and owner read-only preview: all tests passed.");
 

@@ -65,3 +65,11 @@ export function sectionOverview<T extends PlanTask>(tasks: readonly T[], matchin
     return visible.length ? [{ name: section.name, tasks: visible, progress: progressOf(section.tasks) }] : [];
   });
 }
+
+// Owner preview only: use precisely the same assignment rule as the employee data API.
+// The empty selection is the shared list; it is not an employee login.
+export function employeePreview<T extends { assignee_id: string | null }, M extends { id: string; role: string; active: number }>(tasks: readonly T[], members: readonly M[], selection: string) {
+  const available = members.filter(member => member.role === "employee" && Number(member.active) === 1);
+  const memberId = available.some(member => member.id === selection) ? selection : "";
+  return { available, memberId, tasks: tasks.filter(task => task.assignee_id === null || (memberId !== "" && task.assignee_id === memberId)) };
+}
