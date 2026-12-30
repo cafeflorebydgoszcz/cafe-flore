@@ -13,3 +13,8 @@ private/migration*.json
 *.sql.gz
 *.dump
 *.log
+
+# Private device pairing state (never deploy or commit)
+/private/pos-notifier-state.json*
+/private/pos-notifier-tmp-*
+

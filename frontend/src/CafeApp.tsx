@@ -151,7 +151,7 @@ export default function CafeApp() {
 
     {page==="history"&&<section className="history-panel"><div className="history-toolbar"><label className="search-input"><Search size={17}/><input placeholder="Szukaj w historii…" aria-label="Szukaj w historii" value={query} onChange={e=>setQuery(e.target.value)}/></label><select aria-label="Filtr rodzaju aktywności" value={historyFilter} onChange={e=>setHistoryFilter(e.target.value)}><option value="all">Wszystkie działania</option><option value="completed">Wykonane zadania</option><option value="problem_reported">Zgłoszone problemy</option><option value="created">Nowe zadania</option><option value="started">Rozpoczęte zadania</option><option value="reopened">Cofnięte wykonania</option></select>{admin&&<select aria-label="Filtr autora aktywności" value={person} onChange={e=>setPerson(e.target.value)}><option value="all">Cały zespół</option>{members.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select>}<span>{filteredEvents.length} wpisów</span></div>{filteredEvents.length===0?<Empty icon={History} title="Brak wpisów">Wpisy pojawią się tu po pierwszych działaniach w aplikacji.</Empty>:<div className="history-table-wrap"><table className="history-table"><thead><tr><th>OSOBA</th><th>AKTYWNOŚĆ</th><th>ZADANIE / KONTO</th><th>KIEDY</th></tr></thead><tbody>{filteredEvents.map(e=><tr key={e.id}><td><span className="history-person"><Avatar name={e.actor_name}/><strong>{e.actor_name}</strong></span></td><td><span className={"history-action "+(e.action==="completed"?"done":"")} >{e.action==="completed"?<CheckCheck size={15}/>:<Circle size={12}/>} {actionLabels[e.action]||e.action}</span></td><td><strong>{e.title}</strong>{e.note&&<p className="history-note">{e.note}</p>}</td><td>{dateTime(e.created_at)}</td></tr>)}</tbody></table></div>}<div className="panel-footer"><span>Ostatnie 300 działań · czas lokalny Warszawy</span><span>Historia wykonania pozostaje po usunięciu zadania.</span></div></section>}
 
-    {page==="settings"&&admin&&<div className="settings-grid"><section className="settings-card"><span className="settings-icon"><Coffee size={24}/></span><h2>Twoja kawiarnia</h2><p>Ta nazwa wyświetla się całemu zespołowi.</p><form onSubmit={async e=>{e.preventDefault();const form=new FormData(e.currentTarget);await mutate("settings","PATCH",{cafeName:form.get("cafeName")},"Nazwa kawiarni zapisana.");}}><label>Nazwa kawiarni<input name="cafeName" defaultValue={cafeName} key={cafeName} required maxLength={80}/></label><button className="button primary" disabled={busy}>Zapisz zmiany</button></form></section><section className="settings-card"><span className="settings-icon peach"><ShieldCheck size={24}/></span><h2>Konto właściciela</h2><p>Imię i kod do zarządzania zespołem. Kod właściciela ma co najmniej 6 cyfr.</p><div className="settings-account"><Avatar name={user.name} large/><div><strong>{user.name}</strong><span>Właściciel kawiarni</span></div></div><button className="button secondary" onClick={()=>setMemberModal(user)}>Zmień nazwę lub kod PIN <ArrowUpRight size={16}/></button></section><section className="settings-info"><Sprout size={25}/><div><h3>Kody i sesje</h3><p>Kody pracowników ustawisz w zakładce Zespół. Zmiana kodu lub dezaktywacja konta wylogowuje tę osobę na wszystkich urządzeniach. Sesja wygasa po 12 godzinach.</p></div></section></div>}
+    {page==="settings"&&admin&&<div className="settings-grid"><section className="settings-card"><span className="settings-icon"><Coffee size={24}/></span><h2>Twoja kawiarnia</h2><p>Ta nazwa wyświetla się całemu zespołowi.</p><form onSubmit={async e=>{e.preventDefault();const form=new FormData(e.currentTarget);await mutate("settings","PATCH",{cafeName:form.get("cafeName")},"Nazwa kawiarni zapisana.");}}><label>Nazwa kawiarni<input name="cafeName" defaultValue={cafeName} key={cafeName} required maxLength={80}/></label><button className="button primary" disabled={busy}>Zapisz zmiany</button></form></section><section className="settings-card"><span className="settings-icon peach"><ShieldCheck size={24}/></span><h2>Konto właściciela</h2><p>Imię i kod do zarządzania zespołem. Kod właściciela ma co najmniej 6 cyfr.</p><div className="settings-account"><Avatar name={user.name} large/><div><strong>{user.name}</strong><span>Właściciel kawiarni</span></div></div><button className="button secondary" onClick={()=>setMemberModal(user)}>Zmień nazwę lub kod PIN <ArrowUpRight size={16}/></button></section>{window.location.origin==="https://test.flore.brdabikes.pl"&&<PosDeviceCard/>}<section className="settings-info"><Sprout size={25}/><div><h3>Kody i sesje</h3><p>Kody pracowników ustawisz w zakładce Zespół. Zmiana kodu lub dezaktywacja konta wylogowuje tę osobę na wszystkich urządzeniach. Sesja wygasa po 12 godzinach.</p></div></section></div>}
     </main></div>
     <nav className="mobile-nav">{nav.map(n=><button className={page===n.id?"active":""} key={n.id} onClick={()=>{setPage(n.id);setQuery("");setPerson("all");}}><n.icon size={19}/><span>{n.id==="today"?"Dzisiaj":n.id==="history"?"Historia":n.id==="team"?"Zespół":n.id==="routines"?"Cykliczne":"Zadania"}</span></button>)}{admin&&<button className={page==="settings"?"active":""} onClick={()=>setPage("settings")}><Settings2 size={19}/><span>Ustawienia</span></button>}</nav>
     {overlays}
@@ -273,6 +273,36 @@ function EmployeeWorkspace({user,cafeName,selectedDay,tasks,loading,freshAt,busy
       </>}
     </main>
   </div>;
+}
+
+type PosDeviceStatus={paired:boolean;deviceExpiresAt:number|null;pairPending:boolean;code?:string;pairExpiresAt?:number};
+function PosDeviceCard(){
+  const [status,setStatus]=useState<PosDeviceStatus|null>(null);
+  const [code,setCode]=useState<{value:string;expires:number}|null>(null);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  const [now,setNow]=useState(Date.now);
+  async function load(){setBusy(true);setError("");try{
+    const result=await api("pos-device") as unknown as PosDeviceStatus;setStatus(result);
+    if(!result.pairPending)setCode(null);
+  }catch(e){setError((e as Error).message);}finally{setBusy(false);}}
+  useEffect(()=>{void load();const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer);},[]);
+  async function action(kind:"generate"|"revoke"){
+    if(busy)return;
+    if(kind==="revoke"&&!window.confirm("Unieważnić dostęp urządzenia POS i każdy oczekujący kod parowania?"))return;
+    setBusy(true);setError("");setCode(null);
+    try{const result=await api("pos-device","POST",{action:kind}) as unknown as PosDeviceStatus;setStatus(result);
+      if(result.code&&result.pairExpiresAt)setCode({value:result.code,expires:result.pairExpiresAt});
+    }catch(e){setError((e as Error).message);}finally{setBusy(false);}
+  }
+  const valid=code&&code.expires*1000>now;
+  return <section className="settings-card pos-device-card"><span className="settings-icon"><Bell size={24}/></span><h2>Powiadomienia na POS · TEST</h2>
+    <p>Jedno urządzenie, tylko odczyt grup wspólnych obowiązków. Bez PIN-u i dostępu do raportów.</p>
+    <p role="status">{status?(status.paired?"Urządzenie sparowane"+(status.deviceExpiresAt?" · dostęp do "+dateTime(new Date(status.deviceExpiresAt*1000).toISOString()):""):"Brak aktywnego urządzenia"):"Sprawdzanie stanu..."}</p>
+    {code&&valid&&<div className="pos-device-code"><label>Kod jednorazowy (ważny jeszcze {Math.ceil((code.expires*1000-now)/60000)} min)</label><strong>{code.value}</strong><p>Wpisz kod w module Windows. Udane parowanie zastąpi poprzednie urządzenie. Nie wysyłaj kodu osobom trzecim.</p></div>}
+    {error&&<p role="alert" className="pos-device-error">{error}</p>}
+    <div className="pos-device-actions"><button className="button primary" disabled={busy} onClick={()=>action("generate")}>Wygeneruj kod</button><button className="button secondary" disabled={busy} onClick={load}>Odśwież stan</button><button className="button secondary" disabled={busy||!status||(status.paired===false&&!status.pairPending)} onClick={()=>action("revoke")}>Unieważnij dostęp</button></div>
+  </section>;
 }
 
 const reminderStorageKey="flore-reminder-state-v1";

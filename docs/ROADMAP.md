@@ -55,11 +55,13 @@ Jedno wygodne narzędzie codziennej pracy zespołu kawiarni: zadania, standardy,
 
 **Próba natywna POS (30.12.2026):** ustalono Windows 10 Enterprise 2016 LTSB, wersja 1607. Wyjątek Edge od usypiania i próba ustawień Windows nie usunęły problemu. Jednorazowy, odłączony od sieci prototyp banera Windows został sprawdzony przez właściciela: powiadomienie wyświetliło się nad SOGA bez konieczności przełączania na aplikację. Nie jest to jeszcze zintegrowany ani automatycznie uruchamiany moduł; potwierdzić brak zmiany fokusu, czas znikania oraz działanie na dwóch pulpitach. Standardowe wsparcie systemu zakończyło się; przed modułami finansowymi potwierdzić stan aktualizacji i wsparcie dostawcy POS (bez samodzielnej aktualizacji systemu).
 
-### 3B — moduł powiadomień Windows (propozycja po pozytywnej próbie)
+### 3B — moduł powiadomień Windows (zatwierdzono 30.12.2026)
 - [ ] Pierwsza wersja wyłącznie TEST: niezależny proces z lokalnym zegarem i odpytywaniem ograniczonego, kryptograficznie uwierzytelnionego endpointu HTTPS. Odczyt wyłącznie grup obowiązkowych, wspólnych, rzeczywiście należnych i niewykonanych z dzisiejszego harmonogramu; minimum danych (termin, grupa, liczba). Bez dostępu do raportów, historii pracowników, PIN-ów, finansów, fiskalizacji ani bazy SOGA.
 - [ ] Jednorazowe parowanie zatwierdzane przez właściciela; oddzielne od logowania pracownika uprawnienia urządzenia, możliwość unieważnienia, wygasanie/odnowienie, token poza repozytorium i logami, lokalne przechowywanie z ochroną systemową zweryfikowaną dla wersji Windows; żadnych haseł właściciela, bazy i SFTP w module. Jeżeli wymagana migracja, uzyskać oddzielną zgodę z planem kopii i cofnięcia.
 - [ ] Cichy, krótki baner nieprzejmujący fokusu i nieblokujący dotyku/sprzedaży, bez automatycznego otwierania okna aplikacji; najpierw sama informacja, odroczenie/powtórzenia i akcje po dodatkowym teście. Stan dostarczenia ograniczony do urządzenia; brak duplikatów po ponownym uruchomieniu, odłączeniu sieci i równoległym działaniu Edge (wyłączyć natywne powiadomienia Edge na tym POS dopiero po potwierdzeniu modułu; pozostawić przypomnienia w aplikacji).
 - [ ] Test z syntetycznymi zadaniami, bieżącą datą i zmienionym harmonogramem, zamkniętym/nieaktywnym Edge, dwoma pulpitami, SOGA na ekranie, kontrolą fokusu, odmową dostępu po unieważnieniu tokenu i utratą połączenia. Autostart dopiero po odbiorze, łatwe wyłączenie. Żadnego wdrożenia produkcyjnego bez odrębnej zgody.
+
+**Zakres 3B — pierwsze wydanie do testów:** zatwierdzony przez właściciela. Odrębne parowanie jednorazowe (10 min, jedno urządzenie, klucz ważny do 90 dni z możliwością natychmiastowego cofnięcia), minimalny tylko odczyt grup dzisiejszych wspólnych obowiązków z rzeczywistych wystąpień i efektywnych reguł bez materializacji, blokada domeny i przypisanej bazy TEST, oddzielny plik stanu poza public/ (hash klucza, 0600, atomowy zapis pod blokadą; bez migracji i eksportu). Moduł .NET Framework zabezpiecza lokalny klucz przez DPAPI bieżącego użytkownika; sprawdza aktualny stan co 30 s, rezerwuje dostarczenie jednej grupy na dzień, wyświetla nieaktywny baner 15 s, sam nie klika i nie otwiera okna. Pierwsze uruchomienie może zbiorczo poinformować o wcześniejszych zaległościach. Zapis przed pokazaniem ogranicza duplikaty, ale awaria w tym krótkim oknie może pominąć powiadomienie; nie gwarantujemy dostarczenia. Brak autostartu, natywnego odroczenia i kliknięcia do czasu osobnego odbioru. Odbiór wymaga osobnego testu rzeczywistego TEST i POS; nie aktualizować produkcji.
 
 ## Etap 4 — wiedza i szkolenie
 - [ ] Standardy przygotowania stanowisk, instrukcje sprzętu, procedury higieny i obsługi gościa.
@@ -105,5 +107,7 @@ Poniższe projekty to punkty odniesienia, nie zależności aplikacji. Zbadaliśm
 2. Zmiany tylko w gałęzi roboczej; automatyczne testy i próba w środowisku testowym.
 3. Po akceptacji osobne, jawnie zatwierdzone wdrożenie produkcyjne.
 4. Po ukończeniu pracy aktualizujemy status w tym pliku oraz zapisujemy ważne decyzje. Nie zaznaczamy etapów jako ukończone bez weryfikacji.
+
+
 
 

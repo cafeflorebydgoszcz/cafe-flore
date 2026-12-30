@@ -200,3 +200,8 @@
 .plan-preview-list p{font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}
 .plan-confirm{display:flex!important;flex-direction:row!important;align-items:center;gap:10px!important}
 .plan-confirm input{width:20px!important;height:20px!important;flex:none}
+
+/* TEST device pairing: keep the one-time code legible and out of local storage. */
+.pos-device-card .pos-device-code{display:grid;gap:7px;background:#edf3e8;border:1px solid #d5e0cb;padding:12px;border-radius:10px;margin:12px 0}
+.pos-device-code strong{font-family:monospace;font-size:clamp(16px,2.1vw,22px);letter-spacing:.04em;overflow-wrap:anywhere;user-select:all;color:#31543c}
+.pos-device-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.pos-device-error{color:#a53633!important}

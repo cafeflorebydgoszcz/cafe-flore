@@ -48,6 +48,7 @@ jobs:
           php tests/test-request-origin.php
           php tests/test-employee-access.php
           php tests/test-routine-plan.php
+          php tests/test-pos-notifier.php
           find public private/src -type f -name '*.php' -print0 | xargs -0 -r -n1 php -l
       - name: Paczka aktualizacji istniejącej witryny testowej
         run: |
@@ -130,4 +131,24 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
+
+
+      - name: Kompilacja i autotest modułu powiadomień TEST
+        shell: powershell
+        run: |
+          $csc = Join-Path $env:SystemRoot 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
+          if (!(Test-Path -LiteralPath $csc)) { throw 'Brak kompilatora .NET Framework' }
+          $source = Join-Path (Get-Location) 'tools/pos-notifier/FlorePosNotifier.cs'
+          $exe = Join-Path $env:RUNNER_TEMP 'FlorePosNotifier.exe'
+          & $csc /nologo /target:winexe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll /r:System.Security.dll "/out:$exe" $source
+          if ($LASTEXITCODE -ne 0) { throw 'Kompilacja modulu POS nie powiodla sie' }
+          $process = Start-Process -FilePath $exe -ArgumentList '--self-test' -PassThru -Wait
+          if ($process.ExitCode -ne 0) { throw 'Autotest modulu POS nie powiodl sie' }
+      - name: Zapisz sprawdzony moduł POS TEST
+        uses: actions/upload-artifact@v4
+        with:
+          name: flore-pos-notifier-test
+          path: tools/pos-notifier/
+          retention-days: 30
+          if-no-files-found: error
 

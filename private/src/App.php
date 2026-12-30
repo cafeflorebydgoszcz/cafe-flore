@@ -233,9 +233,16 @@ final class App {
         return $this->transaction(function(){ $tables=[];foreach(self::TABLES as $table)$tables[$table]=$this->all('SELECT * FROM flore_'.$table);return ['format'=>'cafe-flore-data','version'=>1,'exported_at'=>self::now(),'tables'=>$tables];});
     }
     public function dispatch(string $route,string $method,array $d):array{
-        $allowed=['auth'=>['GET','POST','DELETE'],'data'=>['GET'],'tasks'=>['POST','PATCH','DELETE'],'members'=>['POST','PATCH'],'routines'=>['POST','PATCH'],'routine-plan'=>['POST'],'settings'=>['PATCH'],'export'=>['GET']];
+        $allowed=['auth'=>['GET','POST','DELETE'],'data'=>['GET'],'tasks'=>['POST','PATCH','DELETE'],'members'=>['POST','PATCH'],'routines'=>['POST','PATCH'],'routine-plan'=>['POST'],'pos-device'=>['GET','POST'],'pos-pair'=>['POST'],'pos-feed'=>['GET'],'settings'=>['PATCH'],'export'=>['GET']];
         if(!isset($allowed[$route]))throw new ApiError(404,'Nie znaleziono strony.');if(!in_array($method,$allowed[$route],true)){header('Allow: '.implode(', ',$allowed[$route]));throw new ApiError(405,'Niedozwolona metoda.');}
-        if($route==='auth')return $this->auth($method,$d);$u=$this->user();
+        if($route==='auth')return $this->auth($method,$d);
+        if(in_array($route,['pos-device','pos-pair','pos-feed'],true)){
+            require_once __DIR__.'/PosNotifier.php';$pos=new PosNotifier($this);
+            if($route==='pos-pair')return $pos->pair($d);
+            if($route==='pos-feed')return $pos->feed((string)($_SERVER['HTTP_X_FLORE_DEVICE']??''));
+            return $pos->manage($this->user(),$method,$d);
+        }
+        $u=$this->user();
         if($route==='routine-plan'){require_once __DIR__.'/RoutinePlan.php';return RoutinePlan::execute($this,$d,$u);}
         if($route==='data')return $this->data($u,(string)($_GET['day']??''));
         if($route==='tasks')return $this->tasks($method,$d,$u);if($route==='routines')return $this->routines($method,$d,$u);if($route==='members')return $this->members($method,$d,$u);
