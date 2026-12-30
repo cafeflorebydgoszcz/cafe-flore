@@ -11,6 +11,18 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: synthetic-ci-only
+          MYSQL_ROOT_HOST: '%'
+          MYSQL_DATABASE: flore_plan_test
+        ports:
+          - 3307:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -psynthetic-ci-only"
+          --health-interval=10s --health-timeout=5s --health-retries=12
     steps:
       - name: Pobierz kod
         uses: actions/checkout@v6
@@ -35,6 +47,7 @@ jobs:
           php --version
           php tests/test-request-origin.php
           php tests/test-employee-access.php
+          php tests/test-routine-plan.php
           find public private/src -type f -name '*.php' -print0 | xargs -0 -r -n1 php -l
       - name: Paczka aktualizacji istniejącej witryny testowej
         run: |
@@ -116,4 +129,5 @@ jobs:
           path: tools/deploy-test/
           retention-days: 30
           if-no-files-found: error
+
 
