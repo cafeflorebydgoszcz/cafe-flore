@@ -30,6 +30,8 @@ Jedno wygodne narzędzie codziennej pracy zespołu kawiarni: zadania, standardy,
 - [ ] Kryterium odbioru: pracownik może dokończyć każdą checklistę, a właściciel nadal zarządzać zadaniami i odczytać historię. Test konta właściciela i osobnego testowego konta pracownika.
 
 ## Etap 2 — pory dnia, kontrola porządku i przypomnienia
+**Uzgodnienia 30.12.2026:** kontrola zapasów rano, produkcja w razie potrzeby (wynik „zapas wystarcza” lub „przygotowano”), porządki okresowe rotacyjnie głównie pn.–czw., TIDY co 2 h, potrzebne przekazanie zmiany. Szczegółowy audyt obowiązków i decyzje operacyjne przechowujemy prywatnie, nie w repozytorium.
+**2A — przygotowanie do odbioru na TEST:** nowe kategorie Produkcja i TIDY (bez zmiany schematu), wynik kontroli zapasu zapisany w istniejącej notatce, pięć oddzielnych edytowalnych cykli TIDY (11/13/15/17/19) dodawanych dopiero po zatwierdzeniu przez właściciela. Potwierdzenie od 10 min przed terminem, także kontrolowane w API. Zbiorcze przypomnienia o wymaganych zadaniach z godziną, odroczenie 10 min, lokalny stan urządzenia; opcjonalne ciche powiadomienia Windows podczas pracy aplikacji w tle. Nie jest to Web Push ani gwarancja po zamknięciu przeglądarki. Eksport cykli do prywatnego audytu bez danych kont i historii. Dotychczasowych obowiązków nie zmieniono automatycznie; uporządkowanie po świeżym eksporcie testowym i odbiorze.
 - [ ] Zdefiniować z właścicielem godziny i reguły etapów dnia (konfigurowalne, bez założenia stałych godzin).
 - [ ] Godzina wykonania, okna czasowe, oznaczenie pilności/po terminie, powiadomienia na otwartym ekranie.
 - [ ] Osobna szybka kontrola porządku (TIDY) w ciągu zmiany, niezależna od porządków tygodniowych. Ustalić częstotliwość, zakres i zasadę potwierdzania; żadna z dotychczasowych list nie ginie.
@@ -37,6 +39,7 @@ Jedno wygodne narzędzie codziennej pracy zespołu kawiarni: zadania, standardy,
 - [ ] Najpierw proste przypomnienia w aplikacji, później ewentualne powiadomienia systemowe za zgodą użytkownika.
 
 ## Etap 3 — użytkowanie przy stanowisku POS
+**Uzgodniono:** istniejący komputer Windows z SOGA, ekran dotykowy i drugi pulpit z muzyką oraz zamówieniami; bez osobnego tabletu. Test osobnego okna aplikacji Edge na drugim pulpicie i autostartu przy logowaniu; nie przenosić automatycznie fokusu ani nie ingerować w SOGA. Potwierdzić zachowanie powiadomień na pierwszym pulpicie i po restarcie.
 - [ ] Wygodny ekran dotykowy na istniejącym komputerze/tablecie, rozmiary i orientacja dobrane do urządzenia.
 - [ ] PWA (instalowalna aplikacja webowa) i opcjonalne uruchamianie po zalogowaniu do Windows. Nie ingerować w uruchamianie SOGA ani sprzedaż.
 - [ ] Szybka identyfikacja pracownika PIN-em lub bezpieczne przełączanie kont, brak dostępu do panelu administratora ze wspólnego konta.
@@ -70,3 +73,4 @@ Poniższe projekty to punkty odniesienia, nie zależności aplikacji. Zbadaliśm
 2. Zmiany tylko w gałęzi roboczej; automatyczne testy i próba w środowisku testowym.
 3. Po akceptacji osobne, jawnie zatwierdzone wdrożenie produkcyjne.
 4. Po ukończeniu pracy aktualizujemy status w tym pliku oraz zapisujemy ważne decyzje. Nie zaznaczamy etapów jako ukończone bez weryfikacji.
+
