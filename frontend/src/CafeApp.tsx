@@ -4,6 +4,7 @@ import { AlertTriangle, ArrowRightLeft, Brush, ArrowDownToLine, ArrowLeft, Arrow
 
 import { readChecklist, temperatureLabels, type ChecklistMeta } from "@/lib/checklist-types";
 import { loginRedirect } from "@/lib/login-url";
+import { stagePlan, progressOf, sectionPlan } from "@/lib/employee-plan";
 
 type User = { id:string; name:string; role:"admin"|"employee"; active:number };
 type Task = {id:string;title:string;description:string;day:string;time:string;category:string;priority:string;assignee_id:string|null;assignee_name:string|null;status:string;completed_name:string|null;completed_at:string|null;completed_by:string|null;note:string;version:number;recurrence_id:string|null;checklist_meta:string|null;values_json:string|null};
@@ -37,6 +38,7 @@ function Modal({title,subtitle,children,onClose}:{title:string;subtitle?:string;
 export default function CafeApp() {
   const [user,setUser]=useState<User|null>(null); const [initial,setInitial]=useState(true); const [cafeName,setCafeName]=useState("Cafe Flore");
   const [pin,setPin]=useState(""); const [loginError,setLoginError]=useState(""); const [busy,setBusy]=useState(false); const [loading,setLoading]=useState(false);
+  const [loadedDay,setLoadedDay]=useState("");
   const [data,setData]=useState<Data|null>(null); const [page,setPage]=useState<Page>("today"); const [selectedDay,setSelectedDay]=useState(today); const [status,setStatus]=useState("all"); const [category,setCategory]=useState("all"); const [person,setPerson]=useState("all"); const [query,setQuery]=useState("");
   const [toast,setToast]=useState(""); const [error,setError]=useState(""); const [taskModal,setTaskModal]=useState<Task|"new"|null>(null); const [memberModal,setMemberModal]=useState<User|"new"|null>(null); const [temperatureTask,setTemperatureTask]=useState<Task|null>(null); const [deleteTask,setDeleteTask]=useState<Task|null>(null); const [historyFilter,setHistoryFilter]=useState("all"); const requestId=useRef(0);
   const [routineModal,setRoutineModal]=useState<Routine|"new"|null>(null);
@@ -53,13 +55,13 @@ export default function CafeApp() {
   useEffect(()=>{if(!toast)return;const timer=setTimeout(()=>setToast(""),4000);return()=>clearTimeout(timer);},[toast]);
   const load=useCallback(async(quiet=false)=>{
     const id=++requestId.current;if(!quiet)setLoading(true);
-    try {const r=await api("data?day="+selectedDay);if(id!==requestId.current)return;setData(r);setUser(r.user);setCafeName(r.cafeName);setError("");}
-    catch(e){if(id!==requestId.current)return;const err=e as Error&{status?:number};if(err.status===401){setUser(null);setData(null);}else setError(err.message);}
+    try {const r=await api("data?day="+selectedDay);if(id!==requestId.current)return;setData(r);setLoadedDay(selectedDay);setUser(r.user);setCafeName(r.cafeName);setError("");}
+    catch(e){if(id!==requestId.current)return;const err=e as Error&{status?:number};if(err.status===401){setUser(null);setData(null);setLoadedDay("");setTaskModal(null);setRoutineModal(null);setMemberModal(null);setTemperatureTask(null);setProblemTask(null);setDeleteTask(null);}else setError(err.message);}
     finally{if(id===requestId.current)setLoading(false);}
   },[selectedDay]);
   useEffect(()=>{if(!user?.id)return;load();const interval=setInterval(()=>{if(!document.hidden)load(true);},30000);const focus=()=>load(true);window.addEventListener("focus",focus);return()=>{requestId.current++;clearInterval(interval);window.removeEventListener("focus",focus);};},[user?.id,load]);
-  async function login(e:FormEvent){e.preventDefault();if(busy)return;setBusy(true);setLoginError("");try{const r=await api("auth","POST",{pin});setUser(r.user);setPin("");setPage("today");setToast("Zalogowano.");}catch(e){setLoginError((e as Error).message);}finally{setBusy(false);}}
-  async function logout(){try{await api("auth","DELETE",{});requestId.current++;setUser(null);setData(null);setPin("");setPage("today");setStatus("all");setCategory("all");setPerson("all");setQuery("");}catch(e){setError((e as Error).message);}}
+  async function login(e:FormEvent){e.preventDefault();if(busy)return;setBusy(true);setLoginError("");try{const r=await api("auth","POST",{pin});setData(null);setLoadedDay("");setError("");setUser(r.user);setPin("");setSelectedDay(today());setPage("today");setToast("Zalogowano.");}catch(e){setLoginError((e as Error).message);}finally{setBusy(false);}}
+  async function logout(){try{await api("auth","DELETE",{});requestId.current++;setUser(null);setData(null);setLoadedDay("");setTaskModal(null);setRoutineModal(null);setMemberModal(null);setTemperatureTask(null);setProblemTask(null);setDeleteTask(null);setError("");setPin("");setPage("today");setStatus("all");setCategory("all");setPerson("all");setQuery("");}catch(e){setError((e as Error).message);}}
   async function mutate(path:string,method:string,body:unknown,message:string){if(busy)return false;setBusy(true);try{const r=await api(path,method,body);if(r.relogin){setUser(null);setData(null);setToast("Kod zmieniony. Zaloguj się nowym kodem.");}else{await load(true);setToast(message);}return true;}catch(e){setError((e as Error).message);return false;}finally{setBusy(false);}}
   async function setTaskStatus(task:Task,next:string,note="",values?:number[]){const ok=await mutate("tasks","PATCH",{id:task.id,version:task.version,action:"status",status:next,note,values},next==="done"?"Zadanie wykonane.":next==="issue"?"Problem zgłoszony.":next==="doing"?"Zadanie rozpoczęte.":"Zadanie wróciło na listę.");if(ok){setTemperatureTask(null);setProblemTask(null);setTaskModal(null);}return ok;}
   async function completeTask(task:Task){
@@ -89,6 +91,20 @@ export default function CafeApp() {
   if(initial)return <main className="initial-loading"><Brand/><LoaderCircle className="spin" size={22}/></main>;
   if(!user)return <main className="login-layout login-simple"><section className="login-panel"><div className="login-card"><Brand/><h1>Logowanie</h1><form onSubmit={login}><label htmlFor="pin">Kod PIN</label><div className="pin-input-wrap"><input id="pin" type="password" inputMode="numeric" autoComplete="off" pattern="[0-9]{3,8}" minLength={3} maxLength={8} required value={pin} onChange={e=>setPin(e.target.value.replace(/\D/g,""))} placeholder="· · ·" autoFocus aria-describedby={loginError?"login-error":undefined}/><ShieldCheck size={20}/></div>{loginError&&<div className="form-error" id="login-error" role="alert">{loginError}</div>}<button className="button primary login-submit" disabled={busy||pin.length<3}>{busy?<LoaderCircle className="spin" size={18}/>:<>Zaloguj się <ArrowRight size={18}/></>}</button></form><p className="login-help">Kod otrzymasz od właściciela kawiarni.</p></div></section>{toast&&<div className="toast" role="status"><Check size={17}/>{toast}</div>}</main>;
 
+  const overlays=<>
+    {toast&&<div className="toast" role="status"><Check size={17}/>{toast}</div>}
+    {taskModal&&<TaskModal task={taskModal} selectedDay={selectedDay} members={members} admin={Boolean(admin)} busy={busy} user={user} events={events} onClose={()=>setTaskModal(null)} onSave={async payload=>{const existing=taskModal!=="new"&&taskModal.id;const fields=payload as Record<string,unknown>;const recurring=!existing&&fields.recurring;const ok=await mutate(recurring?"routines":"tasks",existing?"PATCH":"POST",recurring?{...fields,startsOn:fields.day}:fields,recurring?"Dodano zadanie cykliczne.":existing?"Zadanie zapisane.":"Zadanie dodane.");if(ok)setTaskModal(null);return ok;}} onStatus={setTaskStatus} onComplete={completeTask} onProblem={reportProblem} onDelete={t=>{setTaskModal(null);setDeleteTask(t);}}/>}
+    {routineModal&&<RoutineModal routine={routineModal} members={members} busy={busy} onClose={()=>setRoutineModal(null)} onSave={async payload=>{const ok=await mutate("routines",routineModal==="new"?"POST":"PATCH",payload,routineModal==="new"?"Dodano cykl.":"Zapisano cykl. Zmiany obowiązują od jutra.");if(ok)setRoutineModal(null);return ok;}}/>}
+    {memberModal&&<MemberModal member={memberModal} busy={busy} onClose={()=>setMemberModal(null)} onSave={async payload=>{const ok=await mutate("members",memberModal==="new"?"POST":"PATCH",payload,"Konto pracownika zapisane.");if(ok)setMemberModal(null);return ok;}}/>}
+    {temperatureTask&&<TemperatureModal task={temperatureTask} busy={busy} onClose={()=>setTemperatureTask(null)} onSave={values=>setTaskStatus(temperatureTask,"done","",values)}/>}
+    {problemTask&&<ProblemModal task={problemTask} busy={busy} onClose={()=>setProblemTask(null)} onSave={note=>setTaskStatus(problemTask,"issue",note)}/>}
+    {deleteTask&&<Modal title="Usunąć to zadanie?" subtitle={deleteTask.recurrence_id?"Usuwasz tylko zadanie z tego dnia. Cykl i historia pozostaną zapisane.":"Historia wykonania i aktywności pozostanie dostępna."} onClose={()=>setDeleteTask(null)}><p className="delete-title">{deleteTask.title}</p><div className="modal-actions"><button className="button secondary" onClick={()=>setDeleteTask(null)}>Zostaw zadanie</button><button className="button danger" disabled={busy} onClick={async()=>{if(await mutate("tasks","DELETE",{id:deleteTask.id,version:deleteTask.version},"Zadanie usunięte."))setDeleteTask(null);}}><Trash2 size={16}/> Usuń zadanie</button></div></Modal>}
+  </>;
+  if(!admin)return <>
+    <EmployeeWorkspace key={user.id+":"+selectedDay} user={user} cafeName={cafeName} selectedDay={selectedDay} tasks={loadedDay===selectedDay?tasks:[]} loading={loadedDay!==selectedDay} busy={busy} error={error} onRetry={()=>load()} onLogout={logout} onDayChange={day=>{setError("");setSelectedDay(day);}} onShiftDay={delta=>{setError("");changeDay(delta);}} onOpenTask={setTaskModal} onComplete={completeTask} onReopen={t=>setTaskStatus(t,"todo")} onProblem={reportProblem}/>
+    {overlays}
+  </>;
+
   return <div className="app-shell"><aside className="sidebar"><Brand/><div className="workspace-switch"><span className="cafe-icon"><Coffee size={20}/></span><span><strong>{cafeName}</strong><small>Zadania pracowników</small></span><span className="online-dot" title="Zalogowano"/></div><span className="nav-caption">NAWIGACJA</span><nav>{nav.map(n=><button key={n.id} className={page===n.id?"nav-link active":"nav-link"} onClick={()=>{setPage(n.id);setQuery("");setPerson("all");}}><n.icon size={19} strokeWidth={1.7}/><span>{n.label}</span>{n.id==="tasks"&&remaining>0&&<b>{remaining}</b>}</button>)}</nav><div className="sidebar-bottom">{admin&&<button className={page==="settings"?"nav-link active":"nav-link"} onClick={()=>setPage("settings")}><Settings2 size={18}/> Ustawienia</button>}<div className="sidebar-user"><Avatar name={user.name}/><span><strong>{user.name}</strong><small>{admin?"Właściciel kawiarni":"Pracownik kawiarni"}</small></span><button onClick={logout} className="icon-button" aria-label="Wyloguj się"><LogOut size={18}/></button></div></div></aside>
     <div className="main-shell"><header className="topbar"><div className="breadcrumb"><span>{cafeName}</span><ChevronRight size={13}/><strong>{page==="settings"?"Ustawienia":nav.find(n=>n.id===page)?.label}</strong></div><div className="topbar-right"><span className="role-tag"><ShieldCheck size={14}/>{admin?"Właściciel":"Pracownik"}</span><Avatar name={user.name}/><button className="mobile-logout icon-button" onClick={logout} aria-label="Wyloguj się"><LogOut size={18}/></button></div></header>
     <main className="main-content">{error&&<div className="error-banner" role="alert"><span>{error}</span><button className="text-button" onClick={()=>{setError("");load();}}>Odśwież</button><button className="icon-button" onClick={()=>setError("")} aria-label="Zamknij komunikat"><X size={16}/></button></div>}
@@ -109,13 +125,119 @@ export default function CafeApp() {
     {page==="settings"&&admin&&<div className="settings-grid"><section className="settings-card"><span className="settings-icon"><Coffee size={24}/></span><h2>Twoja kawiarnia</h2><p>Ta nazwa wyświetla się całemu zespołowi.</p><form onSubmit={async e=>{e.preventDefault();const form=new FormData(e.currentTarget);await mutate("settings","PATCH",{cafeName:form.get("cafeName")},"Nazwa kawiarni zapisana.");}}><label>Nazwa kawiarni<input name="cafeName" defaultValue={cafeName} key={cafeName} required maxLength={80}/></label><button className="button primary" disabled={busy}>Zapisz zmiany</button></form></section><section className="settings-card"><span className="settings-icon peach"><ShieldCheck size={24}/></span><h2>Konto właściciela</h2><p>Imię i kod do zarządzania zespołem. Kod właściciela ma co najmniej 6 cyfr.</p><div className="settings-account"><Avatar name={user.name} large/><div><strong>{user.name}</strong><span>Właściciel kawiarni</span></div></div><button className="button secondary" onClick={()=>setMemberModal(user)}>Zmień nazwę lub kod PIN <ArrowUpRight size={16}/></button></section><section className="settings-info"><Sprout size={25}/><div><h3>Kody i sesje</h3><p>Kody pracowników ustawisz w zakładce Zespół. Zmiana kodu lub dezaktywacja konta wylogowuje tę osobę na wszystkich urządzeniach. Sesja wygasa po 12 godzinach.</p></div></section></div>}
     </main></div>
     <nav className="mobile-nav">{nav.map(n=><button className={page===n.id?"active":""} key={n.id} onClick={()=>{setPage(n.id);setQuery("");setPerson("all");}}><n.icon size={19}/><span>{n.id==="today"?"Dzisiaj":n.id==="history"?"Historia":n.id==="team"?"Zespół":n.id==="routines"?"Cykliczne":"Zadania"}</span></button>)}{admin&&<button className={page==="settings"?"active":""} onClick={()=>setPage("settings")}><Settings2 size={19}/><span>Ustawienia</span></button>}</nav>
-    {toast&&<div className="toast" role="status"><Check size={17}/>{toast}</div>}
-    {taskModal&&<TaskModal task={taskModal} selectedDay={selectedDay} members={members} admin={Boolean(admin)} busy={busy} user={user} events={events} onClose={()=>setTaskModal(null)} onSave={async payload=>{const existing=taskModal!=="new"&&taskModal.id;const fields=payload as Record<string,unknown>;const recurring=!existing&&fields.recurring;const ok=await mutate(recurring?"routines":"tasks",existing?"PATCH":"POST",recurring?{...fields,startsOn:fields.day}:fields,recurring?"Dodano zadanie cykliczne.":existing?"Zadanie zapisane.":"Zadanie dodane.");if(ok)setTaskModal(null);return ok;}} onStatus={setTaskStatus} onComplete={completeTask} onProblem={reportProblem} onDelete={t=>{setTaskModal(null);setDeleteTask(t);}}/>}
-    {routineModal&&<RoutineModal routine={routineModal} members={members} busy={busy} onClose={()=>setRoutineModal(null)} onSave={async payload=>{const ok=await mutate("routines",routineModal==="new"?"POST":"PATCH",payload,routineModal==="new"?"Dodano cykl.":"Zapisano cykl. Zmiany obowiązują od jutra.");if(ok)setRoutineModal(null);return ok;}}/>}
-    {memberModal&&<MemberModal member={memberModal} busy={busy} onClose={()=>setMemberModal(null)} onSave={async payload=>{const ok=await mutate("members",memberModal==="new"?"POST":"PATCH",payload,"Konto pracownika zapisane.");if(ok)setMemberModal(null);return ok;}}/>}
-    {temperatureTask&&<TemperatureModal task={temperatureTask} busy={busy} onClose={()=>setTemperatureTask(null)} onSave={values=>setTaskStatus(temperatureTask,"done","",values)}/>}
-    {problemTask&&<ProblemModal task={problemTask} busy={busy} onClose={()=>setProblemTask(null)} onSave={note=>setTaskStatus(problemTask,"issue",note)}/>}
-    {deleteTask&&<Modal title="Usunąć to zadanie?" subtitle={deleteTask.recurrence_id?"Usuwasz tylko zadanie z tego dnia. Cykl i historia pozostaną zapisane.":"Historia wykonania i aktywności pozostanie dostępna."} onClose={()=>setDeleteTask(null)}><p className="delete-title">{deleteTask.title}</p><div className="modal-actions"><button className="button secondary" onClick={()=>setDeleteTask(null)}>Zostaw zadanie</button><button className="button danger" disabled={busy} onClick={async()=>{if(await mutate("tasks","DELETE",{id:deleteTask.id,version:deleteTask.version},"Zadanie usunięte."))setDeleteTask(null);}}><Trash2 size={16}/> Usuń zadanie</button></div></Modal>}
+    {overlays}
+  </div>;
+}
+
+type EmployeeWorkspaceProps = {
+  user: User;
+  cafeName: string;
+  selectedDay: string;
+  tasks: Task[];
+  loading: boolean;
+  busy: boolean;
+  error: string;
+  onRetry: () => void;
+  onLogout: () => void;
+  onDayChange: (day: string) => void;
+  onShiftDay: (delta: number) => void;
+  onOpenTask: (task: Task) => void;
+  onComplete: (task: Task) => void;
+  onReopen: (task: Task) => void;
+  onProblem: (task: Task) => void;
+};
+
+function EmployeeWorkspace({user,cafeName,selectedDay,tasks,loading,busy,error,onRetry,onLogout,onDayChange,onShiftDay,onOpenTask,onComplete,onReopen,onProblem}:EmployeeWorkspaceProps) {
+  const [stage,setStage]=useState<string|null>(null);
+  const [hideDone,setHideDone]=useState(false);
+  const [query,setQuery]=useState("");
+  const plan=stagePlan(tasks,selectedDay);
+  const total=progressOf(plan.flatMap(group=>group.tasks));
+  const activeStage=plan.find(group=>group.id===stage);
+  const stageInfo=(id:string)=>categories.find(c=>c.id===id)??{id:"other",name:"Inne obowiązki",small:"Inne obowiązki",icon:ListTodo,color:"sage"};
+  const stageProgress=progressOf(activeStage?.tasks??[]);
+  const matching=(activeStage?.tasks??[]).filter(t=>[t.title,t.description,readChecklist(t.checklist_meta)?.section||""].join(" ").toLocaleLowerCase("pl").includes(query.trim().toLocaleLowerCase("pl")));
+  const sections=sectionPlan(matching,hideDone);
+  const headingRef=useRef<HTMLHeadingElement>(null);
+  function openStage(id:string|null){setStage(id);setHideDone(false);setQuery("");window.scrollTo({top:0,behavior:"instant"});}
+  useEffect(()=>{headingRef.current?.focus({preventScroll:true});},[stage]);
+
+  return <div className="employee-shell">
+    <header className="employee-header">
+      <Brand small/>
+      <div className="employee-account">
+        <Avatar name={user.name}/>
+        <span className="employee-account-name">{user.name}</span>
+        <button className="employee-logout" disabled={busy} onClick={onLogout}><LogOut size={18}/><span>Zmień użytkownika</span></button>
+      </div>
+    </header>
+    <main className="employee-main">
+      <div className="employee-daybar">
+        <div><p className="employee-cafe">{cafeName}</p><h1 ref={headingRef} tabIndex={-1}>{activeStage?stageInfo(activeStage.id).name:"Plan zmiany"}</h1></div>
+        <div className="employee-date-controls">
+          <button disabled={busy} aria-label="Poprzedni dzień" onClick={()=>onShiftDay(-1)}><ChevronLeft size={23}/></button>
+          <label className="employee-date"><span>{dateLabel(selectedDay,{weekday:"long",day:"numeric",month:"long"})}</span><input aria-label="Wybierz dzień" type="date" disabled={busy} value={selectedDay} onClick={e=>{try{e.currentTarget.showPicker?.();}catch{}}} onChange={e=>{if(e.target.value)onDayChange(e.target.value);}}/></label>
+          <button disabled={busy} aria-label="Następny dzień" onClick={()=>onShiftDay(1)}><ChevronRight size={23}/></button>
+          {selectedDay!==today()&&<button className="employee-today" disabled={busy} onClick={()=>onDayChange(today())}>Dzisiaj</button>}
+        </div>
+      </div>
+      {error&&<div className="employee-error" role="alert"><AlertTriangle size={20}/><span>{error}</span><button disabled={busy} onClick={onRetry}>Odśwież</button></div>}
+      {loading?<div className="employee-empty" role="status">{error?<><AlertTriangle size={28}/><h2>Nie udało się pobrać planu</h2></>:<><LoaderCircle className="spin" size={28}/><h2>Ładujemy plan dnia…</h2></>}</div>:!activeStage?<>
+        <section className="employee-progress" aria-label="Postęp dnia">
+          <div className="employee-progress-copy"><span>Postęp dnia</span><strong>{total.done}<small> / {total.total}</small></strong><span>wykonanych obowiązków</span></div>
+          <div className="employee-progress-detail">
+            <div className="employee-progress-caption"><span>{total.requiredRemaining?total.requiredRemaining+" wymaganych do wykonania":total.total?"Brak wymaganych do wykonania":"Brak zadań na ten dzień"}</span><strong>{total.percent}%</strong></div>
+            <progress value={total.done} max={total.total||1} aria-label="Wykonane obowiązki"/>
+            {total.issues>0&&<div className="employee-issue-summary"><AlertTriangle size={17}/> Zgłoszone problemy: {total.issues}</div>}
+          </div>
+        </section>
+        <h2 className="employee-section-title">Obowiązki na zmianie</h2>
+        <div className="employee-stage-grid">
+          {plan.map(group=>{
+            const info=stageInfo(group.id);
+            const p=progressOf(group.tasks);
+            const Icon=info.icon;
+            const complete=p.total>0&&p.remaining===0;
+            return <button className={"employee-stage-card stage-"+group.id+(complete?" stage-completed":"")} key={group.id} onClick={()=>openStage(group.id)}>
+              <div className="employee-stage-top"><span className="employee-stage-icon"><Icon size={28} strokeWidth={1.7}/></span><ChevronRight size={22} className="employee-stage-arrow"/></div>
+              <h3>{info.name}</h3>
+              <div className="employee-stage-status">{complete?<><CircleCheck size={18}/> Wszystko wykonane</>:p.total? <>{p.remaining} do wykonania</>:"Brak zadań"}</div>
+              <div className="employee-stage-bottom"><progress value={p.done} max={p.total||1} aria-label={info.name+": wykonane"}/><strong>{p.done}/{p.total}</strong></div>
+              {p.issues>0&&<span className="employee-card-issue"><AlertTriangle size={15}/> Problemy: {p.issues}</span>}
+            </button>;
+          })}
+        </div>
+      </>:<>
+        <button className="employee-back" onClick={()=>openStage(null)}><ArrowLeft size={21}/> Wszystkie etapy</button>
+        <section className="employee-list-summary">
+          <div><strong>{stageProgress.done} z {stageProgress.total}</strong> wykonanych{stageProgress.requiredRemaining>0&&<span> · Wymagane do wykonania: {stageProgress.requiredRemaining}</span>}</div>
+          <progress value={stageProgress.done} max={stageProgress.total||1} aria-label="Postęp etapu"/>
+        </section>
+        <div className="employee-list-tools">
+          <label className="employee-search"><Search size={20}/><input aria-label="Szukaj w etapie" placeholder="Szukaj obowiązku…" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+          <button className={"employee-filter "+(hideDone?"selected":"")} aria-pressed={hideDone} onClick={()=>setHideDone(v=>!v)}><CheckCheck size={18}/>{hideDone?"Pokaż wszystkie":"Ukryj wykonane"}</button>
+        </div>
+        {!sections.length?<div className="employee-empty"><CircleCheck size={32}/><h2>{query?"Brak pasujących obowiązków":stageProgress.total?"Nie ma więcej zadań na tej liście":"Brak zadań w tym etapie"}</h2>{hideDone&&stageProgress.done>0&&<button className="employee-filter" onClick={()=>setHideDone(false)}>Pokaż wykonane</button>}</div>:sections.map(section=><section className="employee-checklist" key={section.name}>
+          <h2>{section.name}</h2>
+          {section.tasks.map(task=>{
+            const meta=readChecklist(task.checklist_meta);
+            const isDone=task.status==="done",isIssue=task.status==="issue";
+            const locked=isDone&&task.completed_by!==user.id;
+            return <article className={"employee-task task-"+task.status} key={task.id}>
+              <button className="employee-task-check" role="checkbox" aria-checked={isDone} aria-label={(isDone?locked?"Wykonane: ":"Cofnij wykonanie: ":"Oznacz jako wykonane: ")+task.title} disabled={busy||locked} onClick={()=>isDone?onReopen(task):onComplete(task)}>{isDone?<Check size={24}/>:isIssue?<AlertTriangle size={21}/>:task.status==="doing"?<Clock3 size={21}/>:null}</button>
+              <button className="employee-task-info" onClick={()=>onOpenTask(task)}>
+                <strong>{task.title}</strong>
+                {task.description&&<span className="employee-task-description">{task.description}</span>}
+                <span className="employee-task-meta">{meta?.required===false&&<span>Opcjonalne</span>}{meta?.requiresValue&&<span>Pomiar temperatur</span>}{task.priority==="high"&&!isDone&&<span className="employee-important">Ważne</span>}{task.time&&<span><Clock3 size={14}/>{task.time}</span>}{task.assignee_name&&<span>{task.assignee_name}</span>}{task.status==="doing"&&<span>W trakcie</span>}{isDone&&<span>Wykonane: {task.completed_name||"—"}{task.completed_at?" · "+shortTime(task.completed_at):""}</span>}{isIssue&&<span className="employee-important">Zgłoszony problem</span>}</span>
+                {task.note&&(isDone||isIssue)&&<span className="employee-task-note">{task.note}</span>}
+              </button>
+              {!isDone&&<button className={"employee-problem "+(isIssue?"reported":"")} disabled={busy} aria-label={(isIssue?"Pokaż problem: ":"Zgłoś problem: ")+task.title} onClick={()=>onProblem(task)}><AlertTriangle size={20}/><span>Problem</span></button>}
+              <button className="employee-task-detail" aria-label={"Szczegóły: "+task.title} onClick={()=>onOpenTask(task)}><ChevronRight size={20}/></button>
+            </article>;
+          })}
+        </section>)}
+      </>}
+    </main>
   </div>;
 }
 
@@ -123,7 +245,7 @@ function TaskModal({task,selectedDay,members,admin,busy,user,events,onClose,onSa
   const existing=task!=="new"&&Boolean(task.id),t=task==="new"?null:task;
   const [localError,setLocalError]=useState(""); const [repeat,setRepeat]=useState("once"); const [weekdays,setWeekdays]=useState(127);
   async function save(e:FormEvent<HTMLFormElement>){e.preventDefault();setLocalError("");const f=new FormData(e.currentTarget);if(!existing&&repeat!=="once"&&!weekdays){setLocalError("Wybierz przynajmniej jeden dzień tygodnia.");return;}const isTemperature=f.get("temperature")==="on";const checklist={...readChecklist(t?.checklist_meta),required:f.get("isRequired")==="on",section:String(f.get("section")||"").trim(),requiresValue:isTemperature,valueType:isTemperature?"temperature":null};const ok=await onSave({...Object.fromEntries(f),checklist,...(existing?{id:t!.id,version:t!.version}:{recurring:repeat!=="once",weekdays:repeat==="daily"?127:weekdays})});if(!ok)setLocalError("Nie udało się zapisać. Sprawdź komunikat na stronie i spróbuj ponownie.");}
-  return <Modal title={existing?admin?"Szczegóły zadania":"Twoje zadanie":"Nowe zadanie"} subtitle={t?.recurrence_id?"Zmiany dotyczą tylko tego dnia. Harmonogram zmienisz w zakładce Cykliczne.":undefined} onClose={onClose}>{admin?<form onSubmit={save} className="modal-form"><label>Co jest do zrobienia?<input name="title" defaultValue={t?.title||""} placeholder="np. Uzupełnić witrynę z ciastami" required maxLength={150}/></label><label>Dodatkowe wskazówki <span className="optional">opcjonalnie</span><textarea name="description" defaultValue={t?.description||""} placeholder="Co warto wiedzieć przed rozpoczęciem?" maxLength={1500} rows={3}/></label><div className="form-row"><label>{!existing&&repeat!=="once"?"Od kiedy?":"Data"}<input name="day" type="date" defaultValue={t?.day||selectedDay} min={!existing&&repeat!=="once"?today():undefined} readOnly={Boolean(t?.recurrence_id)} required/></label><label>Do której godziny?<input name="time" type="time" defaultValue={t?.time||""}/></label></div><div className="form-row"><label>Etap dnia<select name="category" defaultValue={t?.category||"opening"}>{categories.map(c=><option value={c.id} key={c.id}>{c.small}</option>)}</select></label><label>Priorytet<select name="priority" defaultValue={t?.priority||"normal"}><option value="normal">Zwykły</option><option value="high">Ważne</option></select></label></div>{!existing&&<><label>Powtarzanie<select value={repeat} onChange={e=>setRepeat(e.target.value)}><option value="once">Jednorazowo</option><option value="daily">Codziennie</option><option value="custom">Wybrane dni tygodnia</option></select></label>{repeat==="custom"&&<Weekdays value={weekdays} onChange={setWeekdays}/>}{repeat!=="once"&&<label>Do kiedy? <span className="optional">opcjonalnie</span><input name="endsOn" type="date"/></label>}</>}<label>Kto się tym zajmie?<select name="assigneeId" defaultValue={t?.assignee_id||""}><option value="">Zadanie wspólne · dowolna osoba</option>{members.filter(m=>m.active||m.id===t?.assignee_id).map(m=><option value={m.id} key={m.id} disabled={!m.active}>{m.name}{!m.active?" (nieaktywne konto)":""}</option>)}</select></label><ChecklistOptions meta={readChecklist(t?.checklist_meta)}/>{localError&&<p className="form-error" role="alert">{localError}</p>}<div className="modal-actions">{existing&&<button className="icon-button danger-text" type="button" aria-label="Usuń zadanie" onClick={()=>onDelete(t!)}><Trash2 size={18}/></button>}<button className="button secondary" type="button" onClick={onClose}>Anuluj</button><button className="button primary" disabled={busy}>{busy?<LoaderCircle size={16} className="spin"/>:<Check size={16}/>} {existing?"Zapisz zmiany":"Dodaj zadanie"}</button></div></form>:<div className="task-detail"><h3>{t?.title}</h3><p>{t?.description||"Brak dodatkowych wskazówek."}</p><div className="detail-meta"><span><Clock3 size={15}/>{t?.time||"Bez godziny"}</span><span><Users size={15}/>{t?.assignee_name||"Zadanie wspólne"}</span></div></div>}{existing&&<div className="detail-status"><div><span className={"status-badge "+t!.status}>{t!.status==="done"?<><CheckCheck size={14}/> Wykonane</>:t!.status==="issue"?<><AlertTriangle size={14}/> Zgłoszony problem</>:t!.status==="doing"?<><Clock3 size={14}/> W trakcie</>:<><Circle size={13}/> Do zrobienia</>}</span>{t?.completed_at&&<small>{t.completed_name} · {dateTime(t.completed_at)}</small>}{t?.note&&<p className="detail-note">„{t.note}”</p>}</div>{t!.status!=="done"?<div className="detail-status-actions">{t!.status==="todo"&&<button className="button secondary" disabled={busy} onClick={()=>onStatus(t!,"doing")}>Rozpocznij</button>}{t!.status!=="issue"&&<button className="button secondary problem-detail-button" disabled={busy} onClick={()=>onProblem(t!)}><AlertTriangle size={15}/> Problem</button>}<button className="button primary" disabled={busy} onClick={()=>onComplete(t!)}><Check size={16}/> Wykonane</button></div>:(admin||t!.completed_by===user.id)&&<button className="text-button" disabled={busy} onClick={()=>onStatus(t!,"todo")}>Cofnij wykonanie</button>}</div>}{existing&&events.some(e=>e.task_id===t!.id)&&<div className="task-event-history"><h4>Historia zadania</h4>{events.filter(e=>e.task_id===t!.id).slice(0,8).map(e=><p key={e.id}><span>{actionLabels[e.action]} · {e.actor_name}</span><small>{dateTime(e.created_at)}</small></p>)}</div>}</Modal>;
+  return <Modal title={existing?admin?"Szczegóły zadania":"Twoje zadanie":"Nowe zadanie"} subtitle={admin&&t?.recurrence_id?"Zmiany dotyczą tylko tego dnia. Harmonogram zmienisz w zakładce Cykliczne.":undefined} onClose={onClose}>{admin?<form onSubmit={save} className="modal-form"><label>Co jest do zrobienia?<input name="title" defaultValue={t?.title||""} placeholder="np. Uzupełnić witrynę z ciastami" required maxLength={150}/></label><label>Dodatkowe wskazówki <span className="optional">opcjonalnie</span><textarea name="description" defaultValue={t?.description||""} placeholder="Co warto wiedzieć przed rozpoczęciem?" maxLength={1500} rows={3}/></label><div className="form-row"><label>{!existing&&repeat!=="once"?"Od kiedy?":"Data"}<input name="day" type="date" defaultValue={t?.day||selectedDay} min={!existing&&repeat!=="once"?today():undefined} readOnly={Boolean(t?.recurrence_id)} required/></label><label>Do której godziny?<input name="time" type="time" defaultValue={t?.time||""}/></label></div><div className="form-row"><label>Etap dnia<select name="category" defaultValue={t?.category||"opening"}>{categories.map(c=><option value={c.id} key={c.id}>{c.small}</option>)}</select></label><label>Priorytet<select name="priority" defaultValue={t?.priority||"normal"}><option value="normal">Zwykły</option><option value="high">Ważne</option></select></label></div>{!existing&&<><label>Powtarzanie<select value={repeat} onChange={e=>setRepeat(e.target.value)}><option value="once">Jednorazowo</option><option value="daily">Codziennie</option><option value="custom">Wybrane dni tygodnia</option></select></label>{repeat==="custom"&&<Weekdays value={weekdays} onChange={setWeekdays}/>}{repeat!=="once"&&<label>Do kiedy? <span className="optional">opcjonalnie</span><input name="endsOn" type="date"/></label>}</>}<label>Kto się tym zajmie?<select name="assigneeId" defaultValue={t?.assignee_id||""}><option value="">Zadanie wspólne · dowolna osoba</option>{members.filter(m=>m.active||m.id===t?.assignee_id).map(m=><option value={m.id} key={m.id} disabled={!m.active}>{m.name}{!m.active?" (nieaktywne konto)":""}</option>)}</select></label><ChecklistOptions meta={readChecklist(t?.checklist_meta)}/>{localError&&<p className="form-error" role="alert">{localError}</p>}<div className="modal-actions">{existing&&<button className="icon-button danger-text" type="button" aria-label="Usuń zadanie" onClick={()=>onDelete(t!)}><Trash2 size={18}/></button>}<button className="button secondary" type="button" onClick={onClose}>Anuluj</button><button className="button primary" disabled={busy}>{busy?<LoaderCircle size={16} className="spin"/>:<Check size={16}/>} {existing?"Zapisz zmiany":"Dodaj zadanie"}</button></div></form>:<div className="task-detail"><h3>{t?.title}</h3><p>{t?.description||"Brak dodatkowych wskazówek."}</p><div className="detail-meta"><span><Clock3 size={15}/>{t?.time||"Bez godziny"}</span><span><Users size={15}/>{t?.assignee_name||"Zadanie wspólne"}</span></div></div>}{existing&&<div className="detail-status"><div><span className={"status-badge "+t!.status}>{t!.status==="done"?<><CheckCheck size={14}/> Wykonane</>:t!.status==="issue"?<><AlertTriangle size={14}/> Zgłoszony problem</>:t!.status==="doing"?<><Clock3 size={14}/> W trakcie</>:<><Circle size={13}/> Do zrobienia</>}</span>{t?.completed_at&&<small>{t.completed_name} · {dateTime(t.completed_at)}</small>}{t?.note&&<p className="detail-note">„{t.note}”</p>}</div>{t!.status!=="done"?<div className="detail-status-actions">{t!.status==="todo"&&<button className="button secondary" disabled={busy} onClick={()=>onStatus(t!,"doing")}>Rozpocznij</button>}{t!.status!=="issue"&&<button className="button secondary problem-detail-button" disabled={busy} onClick={()=>onProblem(t!)}><AlertTriangle size={15}/> Problem</button>}<button className="button primary" disabled={busy} onClick={()=>onComplete(t!)}><Check size={16}/> Wykonane</button></div>:(admin||t!.completed_by===user.id)&&<button className="text-button" disabled={busy} onClick={()=>onStatus(t!,"todo")}>Cofnij wykonanie</button>}</div>}{admin&&existing&&events.some(e=>e.task_id===t!.id)&&<div className="task-event-history"><h4>Historia zadania</h4>{events.filter(e=>e.task_id===t!.id).slice(0,8).map(e=><p key={e.id}><span>{actionLabels[e.action]} · {e.actor_name}</span><small>{dateTime(e.created_at)}</small></p>)}</div>}</Modal>;
 }
 function MemberModal({member,busy,onClose,onSave}:{member:User|"new";busy:boolean;onClose:()=>void;onSave:(data:unknown)=>Promise<boolean>}) {
   const [error,setError]=useState("");const existing=member!=="new";const owner=existing&&member.role==="admin";
