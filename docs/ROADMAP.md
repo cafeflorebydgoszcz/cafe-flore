@@ -42,6 +42,8 @@ Jedno wygodne narzędzie codziennej pracy zespołu kawiarni: zadania, standardy,
 
 **2B — uzgodniony zakres do odbioru na TEST:** porządki gruntowne pn.–czw. z zachowaniem bieżącej higieny, wspólne zadania (również przy dwóch osobach), zakończenie zmiany 20:15. Przypomnienia otwarcia 09:00 i produkcji 09:30 są ustawieniami proponowanymi do odbioru. Plan zmian danych przechowywany prywatnie i dostarczany oddzielnie. Panel właściciela TEST otrzymuje podgląd wersjonowanych zmian cykli, sprawdzenie zgodności bazy oraz transakcyjny zapis od następnego dnia, pięć niezależnych kontroli bez duplikatów, plik cofnięcia (odwracalne zmiany przyszłego harmonogramu, nie usuwanie danych). Zachować historię, pomiary, przypisania, konta i konfigurację. Kolorowe kafle z terminami z rzeczywistych cykli. Odbiór wymaga wykonania importu w TEST oraz sprawdzenia dnia po wejściu reguł w życie. Nie wdrażamy produkcji, autostartu POS ani osobnej funkcji przekazania zmiany w tym wydaniu.
 
+**Odbiór częściowy 30.12.2026:** właściciel poinformował, że aktualizacja i wczytanie planu testowego się udały. Dalsza korekta poszczególnych obowiązków oraz praktyczny test nowych harmonogramów, powiadomień i użytkowania na POS pozostają otwarte.
+
 ## Etap 3 — użytkowanie przy stanowisku POS
 **Uzgodniono:** istniejący komputer Windows z SOGA, ekran dotykowy i drugi pulpit z muzyką oraz zamówieniami; bez osobnego tabletu. Test osobnego okna aplikacji Edge na drugim pulpicie i autostartu przy logowaniu; nie przenosić automatycznie fokusu ani nie ingerować w SOGA. Potwierdzić zachowanie powiadomień na pierwszym pulpicie i po restarcie.
 - [ ] Wygodny ekran dotykowy na istniejącym komputerze/tablecie, rozmiary i orientacja dobrane do urządzenia.
@@ -54,6 +56,14 @@ Jedno wygodne narzędzie codziennej pracy zespołu kawiarni: zadania, standardy,
 - [ ] Instrukcje podpięte do obowiązków: krótki tekst, własne zdjęcia, ewentualnie film.
 - [ ] Ścieżki wdrożenia nowych członków zespołu; potwierdzanie zapoznania się z instrukcją.
 - [ ] Receptury w zakresie instrukcji/standardu serwowania; nie utrzymywać drugiej bazy składników i kosztów już zarządzanej w SOGA.
+
+### 4B — przyszły audyt i cyfrowa dokumentacja GHP/GMP oraz HACCP
+**Pomysł właściciela, do uzgodnienia po testach POS (30.12.2026), nie rozpoczęte wdrożenie.** Najpierw prywatny przegląd aktualnej decyzji i protokołów kontroli właściwej stacji sanitarno-epidemiologicznej, księgi i procedur GHP/GMP/HACCP oraz wzorów rejestrów i rzeczywistego przebiegu pracy. Nie umieszczać dokumentów lokalu w publicznym repozytorium.
+- [ ] Powiązać każdy wymagany zapis z konkretną procedurą i faktyczną czynnością, ustalić częstotliwości, odpowiedzialność, limity, reakcje na niezgodność, okres przechowywania; potwierdzić je dla lokalu.
+- [ ] Tam gdzie wystarczy jedno potwierdzenie, wykorzystać wykonanie obowiązku jako wpis do właściwego rejestru (data, czas, użytkownik, wersja procedury). Pomiary i kontrole przyjąć tylko z rzeczywistego odczytu lub świadomego potwierdzenia po wykonaniu; nie wypełniać za pracowników, nie kopiować wyników z wcześniejszego dnia.
+- [ ] Rozważyć karty temperatur, higieny sprzętu i pomieszczeń, dostawy, terminy i oznakowanie produktów, niezgodności i działania korygujące. Automatyzacja importu danych z urządzeń tylko po sprawdzeniu odczytów, identyfikacji i awarii; nie dublować danych SOGA.
+- [ ] Zaprojektować osobny widok właściciela „Dokumentacja”, zestawienia PDF/CSV po okresie, historię zmian i korekt, kopię zapasową i kontrolę dostępu. Rozdzielić puste lub nieprawidłowe kontrole od wykonanych; nie deklarować zgodności bez weryfikacji dokumentacji lokalu.
+- [ ] Zweryfikować dopuszczalny zakres i formę dokumentacji cyfrowej w odniesieniu do wymagań dla konkretnego lokalu; dopiero po uzgodnieniu wdrożyć moduł na TEST.
 
 ## Etap 5 — raporty i organizacja pracy
 - [ ] Tygodniowy przegląd wykonania obowiązków, problemy, przekazania zmiany i odczyty temperatur; filtrowanie i eksport dla właściciela.
