@@ -257,3 +257,20 @@
 @media(max-width:1100px){.owner-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.owner-metric{min-height:137px}}
 @media(max-width:900px){.owner-dashboard-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:760px){.owner-overview{gap:15px}.owner-metrics{gap:9px}.owner-metric{min-height:143px;padding:12px;gap:9px}.owner-metric-label{font-size:12px;line-height:1.4;gap:5px}.owner-metric-label svg{width:16px}.owner-metric-number{font-size:30px}.owner-metric-number small{font-size:17px}.owner-metric p{font-size:11px}.owner-panel-heading{padding:16px 14px 12px}.owner-filter-row{padding:0 14px 12px}.owner-filter-row button{min-height:40px}.owner-attention-row,.owner-stage{padding:14px}.owner-panel-link{padding:12px 14px}.owner-dashboard-grid{gap:13px}}
+
+/* The closing checklist keeps each task independent; fold only its visual sections. */
+.employee-zones-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 12px;color:#405c45;font-size:15px;font-weight:600}
+.employee-zones-tools .employee-filter{min-height:44px}
+.employee-checklist.employee-zone{margin-bottom:10px}
+.employee-checklist h2.employee-zone-heading{padding:0;background:#f0f4eb}
+.employee-zone-header{display:flex;align-items:center;gap:12px;text-align:left;width:100%;min-height:62px;padding:12px 16px;color:#355543}
+button.employee-zone-header:hover{background:#e5eedc}
+button.employee-zone-header:focus-visible{outline:2px solid #41684e;outline-offset:-3px}
+.employee-zone-name{flex:1;min-width:0;font-size:17px;font-weight:600;overflow-wrap:anywhere}
+.employee-zone-status{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;font-size:13px;font-weight:600}
+.employee-zone-count{font-variant-numeric:tabular-nums;white-space:nowrap;min-width:48px;text-align:center;padding:5px 9px;border-radius:20px;background:#fff;border:1px solid #d6e0d1}
+.employee-zone-count.complete{background:#dce9d5;color:#2f5a37;border-color:#aac3a4}
+.employee-zone-issue{display:inline-flex;align-items:center;gap:4px;color:#914d33;white-space:nowrap}
+.employee-zone-chevron{flex-shrink:0;transform:rotate(0deg)}
+.employee-zone-chevron.expanded{transform:rotate(180deg)}
+@media(max-width:640px){.employee-zone-header{gap:8px;padding:12px}.employee-zone-name{font-size:16px}.employee-zone-status{gap:5px}}

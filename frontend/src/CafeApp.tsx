@@ -5,7 +5,7 @@ import { AlertTriangle, ArrowRightLeft, Bell, Brush, ArrowDownToLine, ArrowLeft,
 import { readChecklist, temperatureLabels, type ChecklistMeta } from "@/lib/checklist-types";
 import OwnerOverview from "./OwnerOverview";
 import { loginRedirect } from "@/lib/login-url";
-import { stagePlan, progressOf, sectionPlan } from "@/lib/employee-plan";
+import { stagePlan, progressOf, sectionPlan, sectionOverview } from "@/lib/employee-plan";
 import { reminderPlan, readyReminders, unsentReminders, changeReminderState, parseReminderState, tidyTimes, tidyPreset, tidyWindowOpen, type Reminder, type ReminderState } from "@/lib/employee-reminders";
 
 type User = { id:string; name:string; role:"admin"|"employee"; active:number };
@@ -183,15 +183,21 @@ function EmployeeWorkspace({user,cafeName,selectedDay,tasks,loading,freshAt,busy
   const [stage,setStage]=useState<string|null>(null);
   const [hideDone,setHideDone]=useState(false);
   const [query,setQuery]=useState("");
+  const [expandedSections,setExpandedSections]=useState<Set<string>>(()=>new Set());
   const plan=stagePlan(tasks,selectedDay);
   const total=progressOf(plan.flatMap(group=>group.tasks));
   const activeStage=plan.find(group=>group.id===stage);
   const stageInfo=(id:string)=>categories.find(c=>c.id===id)??{id:"other",name:"Inne obowiązki",small:"Inne obowiązki",icon:ListTodo,color:"sage"};
   const stageProgress=progressOf(activeStage?.tasks??[]);
   const matching=(activeStage?.tasks??[]).filter(t=>[t.title,t.description,readChecklist(t.checklist_meta)?.section||""].join(" ").toLocaleLowerCase("pl").includes(query.trim().toLocaleLowerCase("pl")));
-  const sections=sectionPlan(matching,hideDone);
+  const showZones=activeStage?.id==="closing"&&sectionPlan(activeStage.tasks,false).length>1;
+  const sections=showZones?sectionOverview(activeStage?.tasks??[],matching,hideDone):sectionPlan(matching,hideDone).map(section=>({...section,progress:progressOf(section.tasks)}));
+  const searching=query.trim().length>0;
+  const allZonesExpanded=sections.length>0&&sections.every(section=>expandedSections.has(section.name));
+  function toggleZone(name:string){setExpandedSections(previous=>{const next=new Set(previous);if(next.has(name))next.delete(name);else next.add(name);return next;});}
+  function toggleAllZones(){setExpandedSections(previous=>{const next=new Set(previous);for(const section of sections){if(allZonesExpanded)next.delete(section.name);else next.add(section.name);}return next;});}
   const headingRef=useRef<HTMLHeadingElement>(null);
-  function openStage(id:string|null){setStage(id);setHideDone(false);setQuery("");window.scrollTo({top:0,behavior:"instant"});}
+  function openStage(id:string|null){setStage(id);setHideDone(false);setQuery("");setExpandedSections(new Set());window.scrollTo({top:0,behavior:"instant"});}
   useEffect(()=>{headingRef.current?.focus({preventScroll:true});},[stage]);
 
   return <div className="employee-shell">
@@ -252,9 +258,14 @@ function EmployeeWorkspace({user,cafeName,selectedDay,tasks,loading,freshAt,busy
           <label className="employee-search"><Search size={20}/><input aria-label="Szukaj w etapie" placeholder="Szukaj obowiązku…" value={query} onChange={e=>setQuery(e.target.value)}/></label>
           <button className={"employee-filter "+(hideDone?"selected":"")} aria-pressed={hideDone} onClick={()=>setHideDone(v=>!v)}><CheckCheck size={18}/>{hideDone?"Pokaż wszystkie":"Ukryj wykonane"}</button>
         </div>
-        {!sections.length?<div className="employee-empty"><CircleCheck size={32}/><h2>{query?"Brak pasujących obowiązków":stageProgress.total?"Nie ma więcej zadań na tej liście":"Brak zadań w tym etapie"}</h2>{hideDone&&stageProgress.done>0&&<button className="employee-filter" onClick={()=>setHideDone(false)}>Pokaż wykonane</button>}</div>:sections.map(section=><section className="employee-checklist" key={section.name}>
-          <h2>{section.name}</h2>
-          {section.tasks.map(task=>{
+        {showZones&&!searching&&sections.length>0&&<div className="employee-zones-tools"><span>Strefy zamknięcia</span><button className="employee-filter" onClick={toggleAllZones}>{allZonesExpanded?"Zwiń wszystkie":"Rozwiń wszystkie"}</button></div>}
+        {!sections.length?<div className="employee-empty"><CircleCheck size={32}/><h2>{query?"Brak pasujących obowiązków":stageProgress.total?"Nie ma więcej zadań na tej liście":"Brak zadań w tym etapie"}</h2>{hideDone&&stageProgress.done>0&&<button className="employee-filter" onClick={()=>setHideDone(false)}>Pokaż wykonane</button>}</div>:sections.map(section=>{
+          const expanded=!showZones||searching||expandedSections.has(section.name);
+          const p=section.progress;
+          const summary=<><span className="employee-zone-name">{section.name}</span><span className="employee-zone-status">{p.issues>0&&<span className="employee-zone-issue"><AlertTriangle size={17}/>Problemy: {p.issues}</span>}<span className={"employee-zone-count"+(p.done===p.total?" complete":"")} aria-label={p.done+" z "+p.total+" wykonanych"}>{p.done}/{p.total}</span></span></>;
+          return <section className={"employee-checklist"+(showZones?" employee-zone":"")} key={section.name}>
+          {showZones?<h2 className="employee-zone-heading">{searching?<span className="employee-zone-header">{summary}</span>:<button className="employee-zone-header" aria-expanded={expanded} onClick={()=>toggleZone(section.name)}>{summary}<ChevronDown size={22} className={"employee-zone-chevron"+(expanded?" expanded":"")}/></button>}</h2>:<h2>{section.name}</h2>}
+          {expanded&&section.tasks.map(task=>{
             const meta=readChecklist(task.checklist_meta);
             const isDone=task.status==="done",isIssue=task.status==="issue";
             const locked=isDone&&task.completed_by!==user.id;
@@ -271,7 +282,7 @@ function EmployeeWorkspace({user,cafeName,selectedDay,tasks,loading,freshAt,busy
               <button className="employee-task-detail" aria-label={"Szczegóły: "+task.title} onClick={()=>onOpenTask(task)}><ChevronRight size={20}/></button>
             </article>;
           })}
-        </section>)}
+        </section>;})}
       </>}
     </main>
   </div>;

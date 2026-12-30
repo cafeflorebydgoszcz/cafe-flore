@@ -56,3 +56,12 @@ export function sectionPlan<T extends PlanTask>(tasks: readonly T[], hideDone: b
   return Array.from(groups, ([name, tasks]) => ({ name, tasks }));
 }
 
+
+// The counters refer to the full section, not just the current search or hide-done filter.
+export function sectionOverview<T extends PlanTask>(tasks: readonly T[], matching: readonly T[], hideDone: boolean) {
+  const matchingIds = new Set(matching.map(task => task.id));
+  return sectionPlan(tasks, false).flatMap(section => {
+    const visible = section.tasks.filter(task => matchingIds.has(task.id) && (!hideDone || task.status !== "done"));
+    return visible.length ? [{ name: section.name, tasks: visible, progress: progressOf(section.tasks) }] : [];
+  });
+}
