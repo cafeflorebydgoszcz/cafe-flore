@@ -14,7 +14,7 @@ final class ApiError extends \RuntimeException {
 
 final class App {
     public const TABLES=['members','settings','routines','routine_rules','tasks','events'];
-    public const CATEGORIES=['opening','day','handover','closing','weekly_cleaning'];
+    public const CATEGORIES=['opening','production','day','tidy','handover','closing','weekly_cleaning'];
     public const TEMPERATURES=['Lodówka produkcyjna 1','Lodówka produkcyjna 2','Zamrażarka'];
     public PDO $db;
     public function __construct(public array $config,?PDO $db=null){
@@ -68,6 +68,8 @@ final class App {
         $f=['title'=>self::text($d['title']??null,'nazwa zadania'),'description'=>self::text($d['description']??'','opis',1500,false),'time'=>self::text($d['time']??'','godzina',5,false),'category'=>$d['category']??'','priority'=>$d['priority']??'normal','assignee_id'=>empty($d['assigneeId'])?null:self::text($d['assigneeId'],'pracownik',80),'checklist_meta'=>self::metadata($d['checklist']??null)];
         if($f['time']!==''&&!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/D',$f['time']))throw new ApiError(400,'Nieprawidłowa godzina.');
         if(!in_array($f['category'],self::CATEGORIES,true))throw new ApiError(400,'Wybierz kategorię.');
+        if($f['category']==='tidy'&&$f['time']==='')throw new ApiError(400,'Ustaw godzinę kontroli TIDY.');
+        if($f['category']==='production'&&!empty(json_decode($f['checklist_meta']??'null',true)['requiresValue']))throw new ApiError(400,'Kontrola produkcji nie jest pomiarem temperatury.');
         if(!in_array($f['priority'],['normal','high'],true))throw new ApiError(400,'Wybierz priorytet.');return $f;
     }
     public function validateAssignee(?string $id):void{if($id&&!$this->one('SELECT id FROM flore_members WHERE id=? AND active=1',[$id]))throw new ApiError(400,'Ten pracownik jest nieaktywny.');}
@@ -134,6 +136,16 @@ final class App {
         return ['user'=>$u,'tasks'=>$tasks,'members'=>$members,'events'=>$events,'routines'=>$routines,'cafeName'=>$this->one('SELECT cafe_name FROM flore_settings WHERE id=1')['cafe_name']??'Cafe Flore'];
     }
     public static function version(array $d,array $row,string $name='Zadanie'):void{if(!isset($d['version'])||!is_int($d['version'])||$d['version']!==(int)$row['version'])throw new ApiError(409,"$name zostało zmienione. Odśwież listę i spróbuj ponownie.");}
+    public static function requireTidyWindow(array $task,string $status,?DateTimeImmutable $now=null):void{
+        if($task['category']!=='tidy'||$status!=='done')return;
+        $zone=new DateTimeZone('Europe/Warsaw');$now=($now??new DateTimeImmutable('now',$zone))->setTimezone($zone);
+        if(!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/D',$task['time']))throw new ApiError(400,'Kontrola TIDY wymaga godziny.');
+        $scheduled=new DateTimeImmutable($task['day'].' '.$task['time'],$zone);
+        if($scheduled->format('Y-m-d')>$now->format('Y-m-d')||$now<$scheduled->modify('-10 minutes'))throw new ApiError(400,'Ten obchód można potwierdzić najwcześniej 10 minut przed terminem.');
+    }
+    public static function requireProductionOutcome(string $category,string $status,string $note):void{
+        if($category==='production'&&$status==='done'&&!in_array($note,['Sprawdzono — zapas wystarcza','Przygotowano / uzupełniono'],true))throw new ApiError(400,'Wybierz wynik kontroli zapasu.');
+    }
     public function completion(?string $raw,string $status,string $note,mixed $values):array{
         $meta=$raw?json_decode($raw,true):null;
         if($status==='issue'&&$note==='')throw new ApiError(400,'Opisz problem w notatce.');
@@ -158,7 +170,10 @@ final class App {
                 if($u['role']!=='admin'&&$t['status']==='done'&&$t['completed_by']!==$u['id'])throw new ApiError(403,'Tylko autor wpisu lub właściciel może cofnąć to zadanie.');
                 $status=$d['status']??'';if(!in_array($status,['todo','doing','done','issue'],true))throw new ApiError(400,'Nieprawidłowy status.');
                 if($status===$t['status'])return ['ok'=>true];
-                [$note,$values]=$this->completion($t['checklist_meta'],$status,self::text($d['note']??'','notatka',1500,false),$d['values']??null);
+                $note=self::text($d['note']??'','notatka',1500,false);
+                self::requireProductionOutcome($t['category'],$status,$note);
+                self::requireTidyWindow($t,$status);
+                [$note,$values]=$this->completion($t['checklist_meta'],$status,$note,$d['values']??null);
                 $recorded=in_array($status,['done','issue'],true);$this->run('UPDATE flore_tasks SET status=?,completed_by=?,completed_at=?,note=?,values_json=?,version=version+1 WHERE id=?',[$status,$recorded?$u['id']:null,$recorded?self::now():null,$note,$values,$id]);
                 $this->event($u['id'],match($status){'done'=>'completed','issue'=>'problem_reported','doing'=>'started',default=>'reopened'},$t['title'],$id,$note);return ['ok'=>true];
             }
@@ -226,3 +241,4 @@ final class App {
         $name=self::text($d['cafeName']??null,'nazwa kawiarni',80);return $this->transaction(function()use($u,$name){$this->run('UPDATE flore_settings SET cafe_name=? WHERE id=1',[$name]);$this->event($u['id'],'settings_updated',$name);return ['ok'=>true];});
     }
 }
+
