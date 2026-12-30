@@ -22,3 +22,6 @@ System nie powinien powielać sprzedaży, fiskalizacji ani gospodarki magazynowe
 
 ## Współpraca z właścicielem
 Właściciel nie jest programistą. Przed większą zmianą opisz po polsku efekt dla pracownika i właściciela, ryzyka oraz plan testów. Po każdej pracy wymień dokładne zmiany, wyniki testów, co nie zostało zmienione, co wymaga dalszej decyzji i jak sprawdzić rezultat.
+
+## Plan rozwoju
+Przed planowaniem lub zmianą funkcji przeczytaj [docs/ROADMAP.md](docs/ROADMAP.md). Traktuj go jako aktualną listę priorytetów i otwartych decyzji, nie automatyczną zgodę na realizację wszystkich etapów. Po zaakceptowanym wdrożeniu uaktualnij status, kryteria odbioru i ważne decyzje w planie. Zacznij od uzgodnienia i wydzielenia przejrzystego trybu pracy z osobnym panelem właściciela; zachowaj istniejące dane i logikę harmonogramów.
