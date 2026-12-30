@@ -16,6 +16,7 @@ Jedno wygodne narzędzie codziennej pracy zespołu kawiarni: zadania, standardy,
 ## Etap 1 — tryb pracy (pracownik) i panel właściciela
 **Priorytet: pierwszy etap funkcjonalny.** Inspiracja: czytelny ekran zmiany na tablecie, ale własny interfejs Café Flore. 
 ### 1A. Widok pracownika, bez zmian schematu bazy
+**Wersja do odbioru na TEST (30.12.2026):** oddzielny plan zmiany, grupy z postępem, checklisty z filtrem i wyszukiwaniem, zachowane pomiary i zgłoszenia. Historia pozostaje wyłącznie w odpowiedzi API właściciela. Nie zmieniono cykli, terminów ani schematu bazy; odznaczenie wykonania przez osobę inną niż autor pozostaje zablokowane. Odbiór wymaga osobnego konta pracownika oraz sprawdzenia na urządzeniu kawiarni.
 - [ ] Domyślny prosty ekran po zalogowaniu PIN-em: plan dnia, nazwa użytkownika, zmiana użytkownika.
 - [ ] Duże elementy dotykowe i wyraźne grupy: Otwarcie, W trakcie zmiany, Zamknięcie, Tygodniowe/produkcja. Wszystkie istniejące kategorie (w tym przekazanie zmiany, jeśli używana) muszą pozostać dostępne; nie przeklasyfikowujemy automatycznie obowiązków.
 - [ ] Kafle lub sekcje z licznikami postępu według faktycznie przypadających dziś zadań, a nie liczby wszystkich szablonów; brak zadań nie jest błędem.
