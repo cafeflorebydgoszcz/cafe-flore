@@ -44,9 +44,11 @@ jobs:
           node --experimental-strip-types tests/test-login-url.mjs
           node --experimental-strip-types tests/test-employee-plan.mjs
           node --experimental-strip-types tests/test-employee-reminders.mjs
+          node --experimental-strip-types tests/test-owner-overview.mjs
           php --version
           php tests/test-request-origin.php
           php tests/test-employee-access.php
+          php tests/test-employee-workflow.php
           php tests/test-routine-plan.php
           php tests/test-pos-notifier.php
           find public private/src -type f -name '*.php' -print0 | xargs -0 -r -n1 php -l

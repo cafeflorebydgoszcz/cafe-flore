@@ -134,7 +134,7 @@ final class App {
         $members=$this->all($admin?'SELECT id,name,role,active,created_at FROM flore_members ORDER BY role,name':'SELECT id,name,role,active FROM flore_members WHERE active=1 ORDER BY name');
         $events=$admin?$this->all('SELECT e.*,m.name AS actor_name FROM flore_events e JOIN flore_members m ON m.id=e.actor_id ORDER BY e.created_at DESC LIMIT 300'):[];
         $routines=$admin?$this->all("SELECT r.*,m.name AS assignee_name FROM flore_routines r LEFT JOIN flore_members m ON m.id=r.assignee_id ORDER BY r.active DESC,r.category,r.time,COALESCE(CAST(JSON_UNQUOTE(JSON_EXTRACT(r.checklist_meta,'$.sortOrder')) AS UNSIGNED),0),r.created_at"):[];
-        return ['user'=>$u,'tasks'=>$tasks,'members'=>$members,'events'=>$events,'routines'=>$routines,'cafeName'=>$this->one('SELECT cafe_name FROM flore_settings WHERE id=1')['cafe_name']??'Cafe Flore'];
+        return ['user'=>$u,'tasks'=>$tasks,'members'=>$members,'events'=>$events,'routines'=>$routines,'cafeName'=>$this->one('SELECT cafe_name FROM flore_settings WHERE id=1')['cafe_name']??'Cafe Flore',...($admin?['serverNow'=>self::now()]:[])];
     }
     public static function version(array $d,array $row,string $name='Zadanie'):void{if(!isset($d['version'])||!is_int($d['version'])||$d['version']!==(int)$row['version'])throw new ApiError(409,"$name zostało zmienione. Odśwież listę i spróbuj ponownie.");}
     public static function requireTidyWindow(array $task,string $status,?DateTimeImmutable $now=null):void{

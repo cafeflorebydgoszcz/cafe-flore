@@ -205,3 +205,55 @@
 .pos-device-card .pos-device-code{display:grid;gap:7px;background:#edf3e8;border:1px solid #d5e0cb;padding:12px;border-radius:10px;margin:12px 0}
 .pos-device-code strong{font-family:monospace;font-size:clamp(16px,2.1vw,22px);letter-spacing:.04em;overflow-wrap:anywhere;user-select:all;color:#31543c}
 .pos-device-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.pos-device-error{color:#a53633!important}
+
+/* Owner overview — separate from the full editable task list. */
+.owner-overview{display:flex;flex-direction:column;gap:20px;min-width:0;color:var(--ink)}
+.owner-freshness{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:12px;color:#51634f;line-height:1.45}
+.owner-freshness.stale{color:#804628;background:#fff2e4;border:1px solid #e8cdb5;border-radius:10px;padding:8px 12px}
+.owner-refresh{min-height:36px;font-size:13px;font-weight:600;flex-shrink:0}
+.owner-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.owner-metric{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:12px;min-width:0;min-height:158px;padding:19px;border:1px solid #e0e6dc;border-radius:13px;background:#fff}
+.owner-metric-primary{background:#e8efe2;border-color:#dbe5d3}
+.owner-metric-button:hover,.owner-metric-button.chosen{background:#f0f5eb;border-color:#92aa8c}
+.owner-metric-label{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#52644f}
+.owner-metric-number{font-variant-numeric:tabular-nums;font-size:35px;font-weight:600;letter-spacing:-1.3px;line-height:1;color:#2d4837}
+.owner-metric-number small{font-size:19px;color:#64755f;letter-spacing:0;font-weight:500}
+.owner-metric p{margin-top:auto;color:#53634f;font-size:12px;line-height:1.45}
+.owner-warning{color:#995031!important}
+.owner-progress-track{height:7px;overflow:hidden;border-radius:8px;background:#e4e9e0;width:100%}
+.owner-metric-primary .owner-progress-track{background:#d6e2cf}
+.owner-progress-track>div{height:100%;border-radius:8px;background:#648960}
+.owner-dashboard-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px;align-items:start}
+.owner-panel{background:white;border:1px solid #e0e6dc;border-radius:14px;min-width:0;overflow:hidden}
+.owner-panel-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:20px 20px 15px;color:#456047}
+.owner-panel-heading h2{color:#2e4836;font-size:17px;font-weight:600;line-height:1.3}
+.owner-panel-heading p{color:#596a55;margin-top:5px;font-size:12px;line-height:1.5}
+.owner-count{border-radius:8px;background:#edf2e8;min-width:31px;text-align:center;padding:5px 8px;font-weight:600}
+.owner-filter-row{display:flex;gap:6px;flex-wrap:wrap;padding:0 20px 14px}
+.owner-filter-row button{font-size:12px;font-weight:600;min-height:36px;padding:5px 11px;background:#f6f7f3;border:1px solid #e2e8dd;border-radius:8px;color:#52634f}
+.owner-filter-row button.selected{background:#e8f0e2;border-color:#a0b79a;color:#324f36}
+.owner-attention-row{display:grid;grid-template-columns:36px minmax(0,1fr) 18px;align-items:start;gap:11px;width:100%;text-align:left;padding:14px 20px;border-top:1px solid #eaeee6}
+.owner-attention-row:hover,.owner-stage:hover,.owner-panel-link:hover{background:#f7f9f4}
+.owner-attention-icon{display:grid;place-items:center;flex-shrink:0;width:36px;height:36px;border-radius:9px;color:#995031;background:#f8eadd}
+.owner-attention-copy{display:flex;flex-direction:column;gap:5px;min-width:0;overflow-wrap:anywhere;line-height:1.45}
+.owner-attention-copy strong{font-size:14px;font-weight:600;color:#334a37}
+.owner-attention-tags{display:flex;gap:5px 7px;flex-wrap:wrap;align-items:center;font-size:11px;color:#586b55}
+.owner-pill{border-radius:5px;font-weight:600;padding:2px 6px}
+.owner-pill.issue{background:#f9e3da;color:#963c2b}.owner-pill.late{background:#f7ebd8;color:#8a4c26}
+.owner-attention-copy small{color:#5d6b58;font-size:12px}
+.owner-note{font-size:13px;white-space:pre-wrap;color:#754e3a;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.owner-row-arrow{align-self:center;color:#6b8766}
+.owner-stage{display:flex;align-items:center;gap:12px;width:100%;padding:14px 20px;border-top:1px solid #eaeee6;text-align:left}
+.owner-stage-copy{flex:1;min-width:0;display:grid;gap:7px;overflow-wrap:anywhere}
+.owner-stage-copy strong{font-size:13px;font-weight:600;line-height:1.4}
+.owner-stage-meta{display:flex;gap:8px;flex-wrap:wrap;font-size:11px;color:#53744f}
+.owner-stage-meta:empty{display:none}
+.owner-stage-count{display:flex;align-items:center;gap:6px;color:#526e50;font-size:13px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.owner-panel-link{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:13px 20px;min-height:48px;color:#365b3d;border-top:1px solid #eaeee6;font-size:13px;font-weight:600;text-align:left}
+.owner-empty{padding:27px 20px 30px;display:grid;justify-items:center;gap:10px;text-align:center;border-top:1px solid #eaeee6;color:#526c4e}
+.owner-empty strong{font-size:14px;color:#334b36}.owner-empty p{font-size:12px;line-height:1.5}
+.owner-footnote{display:flex;gap:9px;align-items:flex-start;color:#586953;font-size:12px;line-height:1.5}.owner-footnote svg{flex-shrink:0}
+@media(max-width:1300px){.owner-metric{padding:15px}.owner-metric-number{font-size:31px}}
+@media(max-width:1100px){.owner-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.owner-metric{min-height:137px}}
+@media(max-width:900px){.owner-dashboard-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.owner-overview{gap:15px}.owner-metrics{gap:9px}.owner-metric{min-height:143px;padding:12px;gap:9px}.owner-metric-label{font-size:12px;line-height:1.4;gap:5px}.owner-metric-label svg{width:16px}.owner-metric-number{font-size:30px}.owner-metric-number small{font-size:17px}.owner-metric p{font-size:11px}.owner-panel-heading{padding:16px 14px 12px}.owner-filter-row{padding:0 14px 12px}.owner-filter-row button{min-height:40px}.owner-attention-row,.owner-stage{padding:14px}.owner-panel-link{padding:12px 14px}.owner-dashboard-grid{gap:13px}}
