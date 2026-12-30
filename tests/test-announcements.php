@@ -80,3 +80,85 @@ ok(!Announcements::occurrence([...$r,'starts_on'=>'2026-03-30','ends_on'=>null],
 ok(!Announcements::occurrence([...$r,'ends_on'=>'2026-03-28'],new DateTimeImmutable('2026-03-29T01:15:00Z')),'Expired date visible');
 foreach($before as $table=>$count)ok((int)$app->one('SELECT COUNT(*) AS n FROM flore_'.$table)['n']===$count,'Announcement changed existing table '.$table);
 echo "Announcements: additive migration, absent schema, authenticated roles, fixed time, DST, shared idempotent confirmation, attribution, revision, pause and existing-table counts passed.\n";
+
+// Before the second additive migration, existing schedules still work.
+ok($ann->manage('GET',[],$admin)['sunsetReady']===false,'Unexpected solar capability before migration');
+$solarPayload=[...$payload,'title'=>'Synthetic sunset reminder','starts_on'=>'2026-01-01','ends_on'=>null,'show_from'=>'09:00','show_until'=>'20:00','schedule_mode'=>'sunset','sunset_offset'=>-30,'sunset_duration'=>30];
+denied(fn()=>$ann->manage('POST',$solarPayload,$admin),409);
+$fixedBefore=$app->all('SELECT * FROM flore_announcements ORDER BY id');
+$acksBefore=$app->all('SELECT * FROM flore_announcement_acks ORDER BY announcement_id,revision,occurrence_day');
+// One additive DDL operation on the isolated fixture only.
+$migration=file_get_contents(dirname(__DIR__).'/private/migrations/004-announcement-sunset.sql');
+$app->db->exec($migration);
+try{
+    $app->db->exec($migration);
+    throw new RuntimeException('Unexpected acceptance of duplicate migration');
+}catch(PDOException $e){
+    ok((int)($e->errorInfo[1]??0)===1060,'Unexpected duplicate migration rejection');
+}
+ok($ann->manage('GET',[],$admin)['sunsetReady']===true,'Solar schema absent after migration');
+$fixedAfter=$app->all('SELECT * FROM flore_announcements ORDER BY id');
+foreach($fixedAfter as &$row){
+    ok($row['schedule_mode']==='fixed'&&$row['sunset_offset']===null&&$row['sunset_duration']===null,'Existing fixed schedule damaged');
+    unset($row['schedule_mode'],$row['sunset_offset'],$row['sunset_duration']);
+}
+unset($row);
+ok($fixedBefore===$fixedAfter,'Existing definitions changed by migration');
+ok($acksBefore===$app->all('SELECT * FROM flore_announcement_acks ORDER BY announcement_id,revision,occurrence_day'),'Existing history changed by migration');
+ok(count($ann->manage('GET',[],$b)['items'])===0,'Previously acknowledged fixed notice returned after migration');
+denied(fn()=>$ann->manage('POST',[...$solarPayload,'sunset_offset'=>181],$admin),400);
+denied(fn()=>$ann->manage('POST',[...$solarPayload,'sunset_duration'=>4],$admin),400);
+denied(fn()=>$ann->manage('POST',[...$solarPayload,'sunset_offset'=>'-30'],$admin),400);
+denied(fn()=>$ann->manage('POST',[...$solarPayload,'schedule_mode'=>'unknown'],$admin),400);
+denied(fn()=>$ann->manage('POST',$solarPayload,$a),403);
+$winter=new DateTimeImmutable('2026-12-30T12:00:00+01:00');
+$summer=new DateTimeImmutable('2026-06-21T12:00:00+02:00');
+$winterSun=Announcements::sunset($winter);
+$summerSun=Announcements::sunset($summer);
+ok($winterSun!==null&&$winterSun->format('H:i')>='15:20'&&$winterSun->format('H:i')<='16:00','Implausible winter sunset');
+ok($summerSun!==null&&$summerSun->format('H:i')>='21:00'&&$summerSun->format('H:i')<='21:40','Implausible summer sunset');
+$solarRow=[...$solarPayload,'active'=>1];
+$beforeWindow=Announcements::window($solarRow,$winter);
+ok($beforeWindow===['from'=>$winterSun->modify('-30 minutes')->format('H:i'),'until'=>$winterSun->format('H:i')],'Winter -30 window');
+$afterRow=[...$solarRow,'sunset_offset'=>30];
+$afterWindow=Announcements::window($afterRow,$winter);
+ok($afterWindow===['from'=>$winterSun->modify('+30 minutes')->format('H:i'),'until'=>$winterSun->modify('+60 minutes')->format('H:i')],'Winter +30 window');
+ok(Announcements::window($solarRow,$summer)===null&&Announcements::window($afterRow,$summer)===null,'Summer outside opening hours should be skipped');
+ok(Announcements::window([...$solarRow,'show_from'=>$winterSun->modify('-15 minutes')->format('H:i')],$winter)===null,'Before opening should not be shifted');
+ok(Announcements::window([...$solarRow,'show_until'=>$winterSun->modify('-30 minutes')->format('H:i')],$winter)===null,'Start at closing should be skipped');
+$clip=$winterSun->modify('-10 minutes')->format('H:i');
+ok(Announcements::window([...$solarRow,'show_until'=>$clip],$winter)['until']===$clip,'Window not clipped to closing');
+ok(Announcements::window([...$solarRow,'weekdays'=>1],$winter)===null,'Wrong weekday');
+ok(Announcements::window([...$solarRow,'ends_on'=>'2026-12-29'],$winter)===null,'Expired solar schedule');
+ok(!Announcements::occurrence([...$solarRow,'active'=>0],$winterSun->modify('-20 minutes')),'Paused solar communication visible');
+$beforeDst=Announcements::sunset(new DateTimeImmutable('2026-03-28T12:00:00Z'));
+$afterDst=Announcements::sunset(new DateTimeImmutable('2026-03-29T12:00:00Z'));
+ok($beforeDst!==null&&$afterDst!==null&&$beforeDst->format('P')==='+01:00'&&$afterDst->format('P')==='+02:00','Solar schedule DST spring');
+$beforeFall=Announcements::sunset(new DateTimeImmutable('2026-10-24T12:00:00Z'));
+$afterFall=Announcements::sunset(new DateTimeImmutable('2026-10-25T12:00:00Z'));
+ok($beforeFall!==null&&$afterFall!==null&&$beforeFall->format('P')==='+02:00'&&$afterFall->format('P')==='+01:00','Solar schedule DST autumn');
+$start=$winterSun->modify('-30 minutes');
+ok(!Announcements::occurrence($solarRow,$start->modify('-1 second'))&&Announcements::occurrence($solarRow,$start),'Exact solar start boundary');
+ok(Announcements::occurrence($solarRow,$winterSun->modify('-1 second'))&&!Announcements::occurrence($solarRow,$winterSun),'Exact solar end boundary');
+$clock=$start->modify('-1 second');
+$solar=new Announcements($app,function()use(&$clock){return $clock;});
+$sid=$solar->manage('POST',$solarPayload,$admin)['id'];
+$yesKey=['id'=>$sid,'revision'=>1,'occurrence_day'=>'2026-12-30'];
+ok(count($solar->manage('GET',[],$a)['items'])===0,'Future solar notice visible');
+denied(fn()=>$solar->acknowledge($yesKey,$a),409);
+$clock=$start;
+$due=$solar->manage('GET',[],$a)['items'];
+ok(count($due)===1&&$due[0]['show_until']===$beforeWindow['until']&&!isset($due[0]['schedule_mode']),'Solar actual expiry or employee visibility incorrect');
+ok(!$solar->acknowledge($yesKey,$a)['alreadyAcknowledged'],'Solar acknowledgement failed');
+ok($solar->acknowledge($yesKey,$b)['alreadyAcknowledged']&&count($solar->manage('GET',[],$b)['items'])===0,'Solar acknowledgement duplicated');
+denied(fn()=>$solar->manage('PATCH',[...$payload,'id'=>$sid,'version'=>1],$admin),409);
+$solar->manage('PATCH',[...$solarPayload,'id'=>$sid,'version'=>1,'sunset_offset'=>30],$admin);
+$clock=$winterSun->modify('+30 minutes');
+$due=$solar->manage('GET',[],$b)['items'];
+ok(count($due)===1&&$due[0]['revision']===2&&$due[0]['show_until']===$afterWindow['until'],'Edited solar occurrence wrong');
+denied(fn()=>$solar->acknowledge($yesKey,$b),409);
+ok(!$solar->acknowledge([...$yesKey,'revision'=>2],$b)['alreadyAcknowledged'],'Second revision confirmation failed');
+$clock=$winterSun->modify('+60 minutes');
+ok(count($solar->manage('GET',[],$a)['items'])===0,'Expired solar notice visible');
+foreach($before as $table=>$count)ok((int)$app->one('SELECT COUNT(*) AS n FROM flore_'.$table)['n']===$count,'Solar schedule changed existing table '.$table);
+echo 'Solar schedule: migration preserves existing definitions and acknowledgments, missing-schema fallback, seasonal windows, DST, dates, opening hours, boundaries, revisions, roles and shared acknowledgement passed.'.PHP_EOL;
