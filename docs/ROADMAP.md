@@ -1,0 +1,71 @@
+# Café Flore — plan rozwoju
+
+**Aktualizacja: 30.12.2026.** Dokument jest żywą listą uzgodnionych kierunków i propozycji. Etapy nie są automatycznym upoważnieniem do wdrażania następnych funkcji. Przed każdym etapem ustalamy zakres i kryteria odbioru z właścicielem.
+
+## Cel
+Jedno wygodne narzędzie codziennej pracy zespołu kawiarni: zadania, standardy, przekazanie zmiany i zgłaszanie problemów. Właściciel ma osobny widok zarządczy. System wspiera SOGA (Novitus), nie zastępuje sprzedaży, fiskalizacji, magazynu ani receptur technologicznych, których źródłem jest POS.
+
+## Status bazowy — zakończony
+- [x] Osobne repozytorium i gałąź `develop`.
+- [x] Oddzielna witryna i baza testowa; przeniesione szablony obowiązków, bez kont i historii produkcyjnej.
+- [x] CI: budowanie React/TypeScript, testy, kontrola PHP i paczka kodu.
+- [x] Lokalny aktualizator SFTP ograniczony do środowiska testowego, kopia nadpisywanych plików, kontrola sum SHA-256; próba przesłania zakończona pomyślnie.
+- [x] Zasady pracy w [AGENTS.md](../AGENTS.md).
+- [ ] Przed pierwszym wydaniem na produkcję ustalić procedurę kopii bazy, wdrożenia i wycofania zmiany.
+
+## Etap 1 — tryb pracy (pracownik) i panel właściciela
+**Priorytet: pierwszy etap funkcjonalny.** Inspiracja: czytelny ekran zmiany na tablecie, ale własny interfejs Café Flore. 
+### 1A. Widok pracownika, bez zmian schematu bazy
+- [ ] Domyślny prosty ekran po zalogowaniu PIN-em: plan dnia, nazwa użytkownika, zmiana użytkownika.
+- [ ] Duże elementy dotykowe i wyraźne grupy: Otwarcie, W trakcie zmiany, Zamknięcie, Tygodniowe/produkcja. Wszystkie istniejące kategorie (w tym przekazanie zmiany, jeśli używana) muszą pozostać dostępne; nie przeklasyfikowujemy automatycznie obowiązków.
+- [ ] Kafle lub sekcje z licznikami postępu według faktycznie przypadających dziś zadań, a nie liczby wszystkich szablonów; brak zadań nie jest błędem.
+- [ ] Otwarcie grupy prowadzi do prostej checklisty, zachowuje opis, sekcję, obowiązkowość, pomiary, zgłaszanie problemów i istniejące przypisania. Wykonane zadania opcjonalnie można schować, nie usuwać.
+- [ ] Historia aktywności, zarządzanie zespołem, edycja cykli i ustawienia dostępne tylko właścicielowi (także na poziomie odpowiedzi API; samo ukrycie elementu nie jest zabezpieczeniem). Nie zmieniać zakresu zadań własnych i wspólnych pracownika.
+- [ ] Test UI na tablecie/telefonie/komputerze: duże pola dotykowe, czytelne stany wykonane/do wykonania/problem; brak przewijania zbędnych informacji; wylogowanie.
+- [ ] Zachować istniejące uwierzytelnianie, pomiary temperatur i historię wykonania. Nie modyfikować szablonów ani harmonogramów w tym wdrożeniu.
+### 1B. Widok właściciela
+- [ ] Zachować istniejące funkcje administracyjne podczas prac nad trybem pracy.
+- [ ] Uporządkować przegląd pod kątem tego, co wymaga reakcji: zaległe wymagane obowiązki, zgłoszone problemy, stopień wykonania i pomiary. Historia jako osobna zakładka; w razie potrzeby podgląd widoku pracownika bez nadawania mu uprawnień właściciela.
+- [ ] Kryterium odbioru: pracownik może dokończyć każdą checklistę, a właściciel nadal zarządzać zadaniami i odczytać historię. Test konta właściciela i osobnego testowego konta pracownika.
+
+## Etap 2 — pory dnia, kontrola porządku i przypomnienia
+- [ ] Zdefiniować z właścicielem godziny i reguły etapów dnia (konfigurowalne, bez założenia stałych godzin).
+- [ ] Godzina wykonania, okna czasowe, oznaczenie pilności/po terminie, powiadomienia na otwartym ekranie.
+- [ ] Osobna szybka kontrola porządku (TIDY) w ciągu zmiany, niezależna od porządków tygodniowych. Ustalić częstotliwość, zakres i zasadę potwierdzania; żadna z dotychczasowych list nie ginie.
+- [ ] Aktualny schemat ma osobne wystąpienie cyklu na dzień; jeśli trzeba wielu kontroli w tym samym dniu, zaprojektować osobny harmonogram lub świadomą migrację. Zachować historię i uniknąć duplikatów po odświeżeniu.
+- [ ] Najpierw proste przypomnienia w aplikacji, później ewentualne powiadomienia systemowe za zgodą użytkownika.
+
+## Etap 3 — użytkowanie przy stanowisku POS
+- [ ] Wygodny ekran dotykowy na istniejącym komputerze/tablecie, rozmiary i orientacja dobrane do urządzenia.
+- [ ] PWA (instalowalna aplikacja webowa) i opcjonalne uruchamianie po zalogowaniu do Windows. Nie ingerować w uruchamianie SOGA ani sprzedaż.
+- [ ] Szybka identyfikacja pracownika PIN-em lub bezpieczne przełączanie kont, brak dostępu do panelu administratora ze wspólnego konta.
+- [ ] Tryb bez internetu opracować dopiero po uzgodnieniu potrzeb, z bezpieczną synchronizacją i zarządzaniem konfliktami.
+
+## Etap 4 — wiedza i szkolenie
+- [ ] Standardy przygotowania stanowisk, instrukcje sprzętu, procedury higieny i obsługi gościa.
+- [ ] Instrukcje podpięte do obowiązków: krótki tekst, własne zdjęcia, ewentualnie film.
+- [ ] Ścieżki wdrożenia nowych członków zespołu; potwierdzanie zapoznania się z instrukcją.
+- [ ] Receptury w zakresie instrukcji/standardu serwowania; nie utrzymywać drugiej bazy składników i kosztów już zarządzanej w SOGA.
+
+## Etap 5 — raporty i organizacja pracy
+- [ ] Tygodniowy przegląd wykonania obowiązków, problemy, przekazania zmiany i odczyty temperatur; filtrowanie i eksport dla właściciela.
+- [ ] Przypisanie odpowiedzialności według zmiany, stanowiska lub osoby, zgodnie z rzeczywistym trybem kawiarni.
+- [ ] Grafik/dyspozycyjność oraz zgłoszenia strat tylko jeśli nie dublują SOGA i po uzgodnieniu priorytetów. Nie wprowadzać automatycznych ocen pracowniczych.
+
+## Etap 6 — współpraca z SOGA
+- [ ] Ustalić z dostawcą, które integracje i eksporty są dostępne oraz do czego są potrzebne.
+- [ ] Zaczynać od odczytu/eksportu danych, bez zapisu do POS i bez dostępu do baz produkcyjnych POS z publicznego repozytorium.
+- [ ] Wybrać tylko funkcjonalności, które rozwiązują konkretne problemy operacyjne. Nie kopiować magazynu, fiskalizacji, sprzedaży ani receptur kosztowych.
+
+## Inspiracje do dalszego audytu
+Poniższe projekty to punkty odniesienia, nie zależności aplikacji. Zbadaliśmy ich publiczne opisy/dokumentację, nie pełne implementacje. Nie przenosimy kodu ani zasobów bez weryfikacji licencji i zgodności.
+- [MustrHQ/rota](https://github.com/MustrHQ/rota) — oddzielny tabletowy kiosk i panel, PWA, PHP/MySQL na hostingu współdzielonym; przyszły etap 3 lub grafik.
+- [HOSPO OPS](https://github.com/Smartcile/heavens-hospo-helper) — role w gastronomii, checklisty, standardowe procedury, szkolenie; inspiracja struktury.
+- [Restaurant Shift Checklists (EmDash)](https://plugins.emdashcms.com/plugins/@tenorops.com/restaurant-shift-checklists) — szablony zmian i archiwum, według rejestru licencja MIT; wymaga EmDash, repozytorium źródłowe nie zostało jeszcze zweryfikowane.
+- [Vikunja](https://vikunja.io/features/) — powtarzanie, terminy, przypomnienia, podzadania; AGPLv3, odmienny stos technologiczny; wzorce funkcjonalne, bez kopiowania kodu.
+
+## Jak pracujemy
+1. Właściciel opisuje problem, akceptuje koncepcję i testy odbioru.
+2. Zmiany tylko w gałęzi roboczej; automatyczne testy i próba w środowisku testowym.
+3. Po akceptacji osobne, jawnie zatwierdzone wdrożenie produkcyjne.
+4. Po ukończeniu pracy aktualizujemy status w tym pliku oraz zapisujemy ważne decyzje. Nie zaznaczamy etapów jako ukończone bez weryfikacji.
