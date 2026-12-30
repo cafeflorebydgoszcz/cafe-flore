@@ -40,6 +40,8 @@ Jedno wygodne narzędzie codziennej pracy zespołu kawiarni: zadania, standardy,
 
 **2A — korekta nazewnictwa:** nazwa widoczna dla zespołu „Kontrola porządku” (krótko „Porządek”), bez zmiany identyfikatora technicznego i bez zmian danych. Ustalenie właściciela z 30.12.2026.
 
+**2B — uzgodniony zakres do odbioru na TEST:** porządki gruntowne pn.–czw. z zachowaniem bieżącej higieny, wspólne zadania (również przy dwóch osobach), zakończenie zmiany 20:15. Przypomnienia otwarcia 09:00 i produkcji 09:30 są ustawieniami proponowanymi do odbioru. Plan zmian danych przechowywany prywatnie i dostarczany oddzielnie. Panel właściciela TEST otrzymuje podgląd wersjonowanych zmian cykli, sprawdzenie zgodności bazy oraz transakcyjny zapis od następnego dnia, pięć niezależnych kontroli bez duplikatów, plik cofnięcia (odwracalne zmiany przyszłego harmonogramu, nie usuwanie danych). Zachować historię, pomiary, przypisania, konta i konfigurację. Kolorowe kafle z terminami z rzeczywistych cykli. Odbiór wymaga wykonania importu w TEST oraz sprawdzenia dnia po wejściu reguł w życie. Nie wdrażamy produkcji, autostartu POS ani osobnej funkcji przekazania zmiany w tym wydaniu.
+
 ## Etap 3 — użytkowanie przy stanowisku POS
 **Uzgodniono:** istniejący komputer Windows z SOGA, ekran dotykowy i drugi pulpit z muzyką oraz zamówieniami; bez osobnego tabletu. Test osobnego okna aplikacji Edge na drugim pulpicie i autostartu przy logowaniu; nie przenosić automatycznie fokusu ani nie ingerować w SOGA. Potwierdzić zachowanie powiadomień na pierwszym pulpicie i po restarcie.
 - [ ] Wygodny ekran dotykowy na istniejącym komputerze/tablecie, rozmiary i orientacja dobrane do urządzenia.
@@ -75,4 +77,5 @@ Poniższe projekty to punkty odniesienia, nie zależności aplikacji. Zbadaliśm
 2. Zmiany tylko w gałęzi roboczej; automatyczne testy i próba w środowisku testowym.
 3. Po akceptacji osobne, jawnie zatwierdzone wdrożenie produkcyjne.
 4. Po ukończeniu pracy aktualizujemy status w tym pliku oraz zapisujemy ważne decyzje. Nie zaznaczamy etapów jako ukończone bez weryfikacji.
+
 
