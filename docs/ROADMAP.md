@@ -65,6 +65,9 @@ Jedno wygodne narzędzie codziennej pracy zespołu kawiarni: zadania, standardy,
 
 **Odbiór częściowy 3B (30.12.2026):** automatyczna kontrola budowania interfejsu, PHP i izolowanej bazy MySQL oraz kompilacji i autotestu Windows przeszła pomyślnie (commit `f6b7928e30833d735cc9cae7463aeba6d2d274b7`). Właściciel przesłał ekran laptopa pokazujący zbiorczy zielony baner właściwego modułu TEST nad inną aplikacją. Potwierdzono praktycznie pobranie grup i pokazanie banera na laptopie; pozostają próby nowego, pojedynczego terminu przy zamkniętej przeglądarce, pominięcia wykonanych zadań, braku duplikatów po wznowieniu procesu i faktycznego odbioru zintegrowanego modułu na POS. W kolejnej iteracji uprościć tekst banera zbiorczego i dopracować odraczanie; żadnych zmian produkcji.
 
+
+**Kolejna próba 3B na laptopie (30.12.2026):** po zamknięciu przeglądarki właściciel zgłosił dwa banery dla dwóch różnych terminów, oba z około dwuminutowym opóźnieniem (czas na banerze względem zegara laptopa). Potwierdza działanie modułu bez otwartej przeglądarki. Ustalić, czy pojawiły się automatycznie, czy po ręcznym odpytywaniu; porównać zegary po synchronizacji i czas ostatniego odczytu serwera. Interwał odpytywania wynosi 30 s; przyczyna opóźnienia nie jest potwierdzona. Kryterium kolejnej próby: przypomnienie dla nowego terminu w ciągu minuty przy prawidłowych zegarach i sprawnym połączeniu. Nie zmieniać SOGA ani konfiguracji POS; odbiór zintegrowanego modułu na POS nadal otwarty.
+
 ## Etap 4 — wiedza i szkolenie
 - [ ] Standardy przygotowania stanowisk, instrukcje sprzętu, procedury higieny i obsługi gościa.
 - [ ] Instrukcje podpięte do obowiązków: krótki tekst, własne zdjęcia, ewentualnie film.
