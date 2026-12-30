@@ -30,8 +30,10 @@ jobs:
       - name: Testy i kontrola PHP
         run: |
           node --experimental-strip-types tests/test-login-url.mjs
+          node --experimental-strip-types tests/test-employee-plan.mjs
           php --version
           php tests/test-request-origin.php
+          php tests/test-employee-access.php
           find public private/src -type f -name '*.php' -print0 | xargs -0 -r -n1 php -l
       - name: Paczka aktualizacji istniejącej witryny testowej
         run: |
