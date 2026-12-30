@@ -99,7 +99,7 @@ export function OwnerAnnouncements(){
     </div>
     {(error||actionError)&&<div className="announcement-error" role="alert"><AlertTriangle size={18}/> {actionError||error}</div>}
     {success&&<p className="announcement-success" role="status"><Check size={18}/> {success}</p>}
-    {loading?<p>Ładujemy komunikaty…</p>:!data?.ready?<div className="announcement-empty"><Bell size={24}/><strong>Moduł nie jest jeszcze uruchomiony</strong><p>Przed publikacją potrzebna jest zatwierdzona aktualizacja bazy danych.</p></div>:<>
+    {loading?<p>Ładujemy komunikaty…</p>:!data?.ready?<div className="announcement-empty"><Bell size={24}/>{error||!data?<><strong>Nie udało się sprawdzić stanu modułu</strong><p>Odśwież lub zgłoś problem z połączeniem.</p></>:<><strong>Moduł nie jest jeszcze uruchomiony</strong><p>Przed publikacją potrzebna jest zatwierdzona aktualizacja bazy danych.</p></>}</div>:<>
       {editor&&<form className="announcement-editor" onSubmit={save}>
         <h2>{editor.id?"Edytuj komunikat":"Nowy komunikat"}</h2>
         <label>Tytuł<input required maxLength={120} value={editor.title} onChange={e=>patch("title",e.target.value)} placeholder="np. Atmosfera sali"/></label>

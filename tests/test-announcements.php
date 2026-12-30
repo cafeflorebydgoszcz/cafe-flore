@@ -6,6 +6,18 @@ use CafeFlore\Announcements;
 use CafeFlore\App;
 use CafeFlore\ApiError;
 
+// Test the public Apache allowlist as well as dispatch; direct dispatch alone misses HTTP 404s.
+$appSource=file_get_contents(dirname(__DIR__).'/private/src/App.php');
+$rewriteSource=file_get_contents(dirname(__DIR__).'/public/api/.htaccess');
+ok(preg_match('/\$allowed=\[(.*?)\];/s',$appSource,$routeMap)===1,'API dispatch route map not found');
+preg_match_all("/'([a-z-]+)'\s*=>\s*\[/",$routeMap[1],$matches);
+ok(count($matches[1])>=2,'No dispatch routes found');
+ok(preg_match('/^RewriteRule \^\(([a-z|\-]+)\)\/\?\$ index\.php\?route=\$1 \[QSA,L\]$/m',$rewriteSource,$rule)===1,'Unexpected public API rewrite allowlist');
+$publicRoutes=explode('|',$rule[1]);$dispatchRoutes=$matches[1];sort($publicRoutes);sort($dispatchRoutes);
+ok($publicRoutes===$dispatchRoutes,'Apache rewrite and dispatch route allowlists differ');
+ok(in_array('announcements',$publicRoutes,true)&&in_array('announcement-ack',$publicRoutes,true),'Announcement HTTP routes missing');
+echo "Apache API routes: public rewrite allowlist matches dispatch.\n";
+
 ok($app->one('SELECT DATABASE() AS db')['db']==='flore_employee_test','Announcements test refused non-fixture database');
 $as('owner');
 ok($call('announcements')['ready']===false,'Unmigrated owner not handled');
