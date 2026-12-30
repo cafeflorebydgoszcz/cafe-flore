@@ -175,3 +175,28 @@
 .tidy-setup-bar strong{font-size:15px}.tidy-setup-bar p{color:#627460;font-size:12px;margin-top:4px}
 .tidy-times{display:flex;flex-wrap:wrap;gap:8px}.tidy-times span{padding:10px 12px;border:1px solid #dfe5da;border-radius:8px;background:#edf3e8;font-weight:600;color:#355543}
 .tidy-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+
+
+/* A clear touch-first plan, with restrained stage colors and actual due times. */
+.employee-shift-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:20px 0 11px}
+.employee-shift-heading .employee-section-title{margin:0}
+.employee-shift-heading>span,.employee-stage-time{display:flex;gap:5px;align-items:center;color:#465d4a;font-size:13px;font-weight:600}
+.employee-stage-card.stage-opening{background:#f2f4e3}
+.employee-stage-card.stage-production{background:#fbf2df}
+.employee-stage-card.stage-day{background:#f4f1e9}
+.employee-stage-card.stage-tidy{background:#e8f3ef}
+.employee-stage-card.stage-closing{background:#f1edf5}
+.employee-stage-card.stage-weekly_cleaning{background:#edf1e9}
+.employee-stage-card.stage-handover{background:#f5eee6}
+.employee-stage-card.stage-completed{background:#f5f9f1;border-color:#82a77c}
+.employee-stage-card:hover{border-color:#7a9a78;filter:brightness(.985)}
+.plan-preview-summary{display:flex;flex-direction:column;gap:6px;border-radius:10px;padding:12px;background:#edf3e8;color:#315341}
+.plan-preview-summary span{font-size:13px}
+.plan-preview-list{max-height:300px;overflow:auto;border:1px solid #dfe5da;border-radius:8px;padding:0 12px}
+.plan-preview-list details{padding:10px 0;border-bottom:1px solid #e4e9e1}
+.plan-preview-list details:last-child{border-bottom:0}
+.plan-preview-list summary{cursor:pointer;line-height:1.45}
+.plan-preview-list summary span{display:block;color:#596b58;font-size:12px;margin-left:10px}
+.plan-preview-list p{font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}
+.plan-confirm{display:flex!important;flex-direction:row!important;align-items:center;gap:10px!important}
+.plan-confirm input{width:20px!important;height:20px!important;flex:none}
