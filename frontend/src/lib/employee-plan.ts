@@ -7,13 +7,13 @@ export type PlanTask = {
   checklist_meta: string | null;
 };
 
-const stageIds = ["opening", "day", "handover", "closing", "weekly_cleaning"] as const;
+const stageIds = ["opening", "production", "day", "tidy", "handover", "closing", "weekly_cleaning"] as const;
 
 export function stagePlan<T extends PlanTask>(tasks: readonly T[], day: string) {
   const relevant = tasks.filter(task => task.day === day);
   // Keep the five known categories in their existing order, including empty main stages.
   const stages = stageIds
-    .filter(id => id !== "handover" || relevant.some(task => task.category === id))
+    .filter(id => !["handover","production","tidy"].includes(id) || relevant.some(task => task.category === id))
     .map(id => ({ id: String(id), tasks: relevant.filter(task => task.category === id) }));
   // Do not lose a task if a new category appears in the database.
   const other = relevant.filter(task => !stageIds.some(id => task.category === id));
@@ -55,3 +55,4 @@ export function sectionPlan<T extends PlanTask>(tasks: readonly T[], hideDone: b
   }
   return Array.from(groups, ([name, tasks]) => ({ name, tasks }));
 }
+
