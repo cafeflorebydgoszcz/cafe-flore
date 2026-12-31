@@ -142,6 +142,13 @@ Jedno wygodne narzędzie codziennej pracy zespołu kawiarni: zadania, standardy,
 - [ ] CI: kompilacja Windows, test kolejki, starego znacznika dostarczenia, 14:59/15:00, odroczenia po ponownym odczycie stanu, kolejnej rewizji, nowego dnia, zachowania grup obowiązków. Bez migracji. Rollback: zakończyć moduł i uruchomić poprzednią paczkę Windows, bez zmiany strony, bazy ani parowania.
 - [ ] Odbiór rzeczywisty: dwa syntetyczne komunikaty na co najmniej 45 minut; pierwszy pozostaje po minucie, odroczenie pokazuje drugi, drugi potwierdzić dotykiem, sprawdzić jeden wpis historii, pierwszy wraca po 15 min i ewentualnie po restarcie modułu. Sprawdzić dotyk, fokus i pasywny baner podczas pracy SOGA, poza sprzedażą. Autostart nadal osobna decyzja.
 
+### 3C.5 — rzeczywisty pionowy stos małych komunikatów (31.12.2026)
+**Odbiór 3C.4:** właściciel potwierdził dotykowe potwierdzenie „test 2” w historii TEST jako stanowisko POS. Zgłosił nakładanie się komunikatów, zbyt duże okno i wyjaśnił, że chce widzieć kolejne karty równocześnie, jedna pod drugą. Próba odroczenia przez pełne 15 min nadal do zakończenia.
+- Osobne kompaktowe okna, maks. 320 px szerokości (wcześniej 420), wysokość zależna od treści, do 184 px; długie treści przewijalne. Nagłówek, tytuł, treść, dwa przyciski; bez stałego tekstu technicznego. Do dwóch widocznych kart z odstępem 8 px, w górnej części ekranu; gdy brak miejsca, dalsze czekają. Po zamknięciu jednej pozostała przesuwa się w górę, z krótką blokadą przycisków zapobiegającą przypadkowemu kliknięciu.
+- Oddzielne potwierdzenie każdej karty po odpowiedzi serwera, odroczenie 15 min tylko wybranej karty. Nie zmieniamy reguł ważności, API, bazy, autostartu, obowiązków ani uprawnień. Pasywny baner obowiązków nadal niezależny, w wolnym rogu, bez nakładania. Bez nowego parowania.
+- [ ] CI Windows: dotychczasowe próby plus geometryczne testy dwóch kart bez przecięcia, limitu obszaru i małego ekranu. Próba lokalna z menu pokazuje dwie karty bez zapisu. Na POS poza sprzedażą sprawdzić dwa aktywne komunikaty, kliknięcie każdego, przesunięcie, odroczenie i powrót po kwadransie, brak kolizji z SOGA. Odbiór rzeczywisty nadal wymagany.
+- Wycofanie: zakończyć moduł i uruchomić paczkę 3C.4. Żadnej zmiany serwera ani danych. Autostart dopiero po odbiorze.
+
 ## Etap 4 — wiedza i szkolenie
 - [ ] Standardy przygotowania stanowisk, instrukcje sprzętu, procedury higieny i obsługi gościa.
 - [ ] Instrukcje podpięte do obowiązków: krótki tekst, własne zdjęcia, ewentualnie film.

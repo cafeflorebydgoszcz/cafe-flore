@@ -146,6 +146,19 @@ internal static class Rules
         remaining.Sort((a,b)=>{int byTime=String.CompareOrdinal(a.show_from,b.show_from);return byTime!=0?byTime:String.CompareOrdinal(a.Key,b.Key);});
         return remaining;
     }
+    // A compact stack of at most two cards occupies at most about half the usable height.
+    // Remaining notices are still pending on the server and appear when a slot opens.
+    internal static List<Rectangle> StackBounds(Rectangle area,IList<Size> sizes)
+    {
+        var result=new List<Rectangle>();
+        int y=area.Top+10, limit=area.Top+Math.Max(200,area.Height/2);
+        foreach(var size in sizes){
+            if(result.Count>=2||size.Width>area.Width-20||size.Height<1||y+size.Height>Math.Min(limit,area.Bottom-10))break;
+            result.Add(new Rectangle(area.Right-size.Width-10,y,size.Width,size.Height));
+            y+=size.Height+8;
+        }
+        return result;
+    }
     private static LocalState CopyForDay(LocalState state,string day)
     {
         return new LocalState{token=state.token,day=day,
@@ -265,7 +278,6 @@ internal static class Api
 internal sealed class Notifier : ApplicationContext
 {
     private readonly UiTimer timer=new UiTimer();
-    private readonly UiTimer hide=new UiTimer();
     private readonly UiTimer hideTasks=new UiTimer();
     private readonly NotifyIcon tray;
     private readonly ToolStripMenuItem status;
@@ -276,8 +288,15 @@ internal sealed class Notifier : ApplicationContext
     private bool polling,pairing,acknowledging,exiting,allowPoll=true;
     private bool firstTick=true;
     private readonly bool background;
-    private Form banner,taskBanner;
-    private Communication visibleNotice;
+    private Form taskBanner;
+    private readonly List<NoticeCard> cards=new List<NoticeCard>();
+    private Rectangle stackArea;
+    private sealed class NoticeCard {
+        internal Communication Item;
+        internal CommunicationBanner Form;
+        internal bool Demo;
+        internal UiTimer CloseTimer;
+    }
     private long ackGeneration;
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
 
@@ -296,7 +315,6 @@ internal sealed class Notifier : ApplicationContext
         try{state=store.Load();}catch{allowPoll=false;SetStatus("Nie można odczytać ustawień. Sparuj ponownie.");}
         if(allowPoll)SetStatus(Rules.ValidToken(state.token)?"Czekam na dane…":"Nie sparowano urządzenia");
         timer.Interval=1000;timer.Tick+=(s,e)=>{timer.Interval=30000;if(firstTick){firstTick=false;if(!background&&!Rules.ValidToken(state.token)){Pair();return;}}Poll();};timer.Start();
-        hide.Interval=2200;hide.Tick+=(s,e)=>{CloseBanner();Poll();};
         hideTasks.Interval=15000;hideTasks.Tick+=(s,e)=>{CloseTaskBanner();Poll();};
     }
     private void SetStatus(string value)
@@ -311,7 +329,7 @@ internal sealed class Notifier : ApplicationContext
     private void Pair()
     {
         if(exiting||polling||pairing||acknowledging)return;
-        CloseBanner();CloseTaskBanner();
+        CloseAllCards();CloseTaskBanner();
         pairing=true;Busy(true);
         try{
             using(var dialog=new PairDialog()){
@@ -341,7 +359,7 @@ internal sealed class Notifier : ApplicationContext
             if(acknowledging)return;
             if(generation!=ackGeneration){Poll();return;}
             if(e.Error!=null){
-                CloseBanner();CloseTaskBanner();
+                CloseAllCards();CloseTaskBanner();
                 var failure=e.Error as ApiFailure;
                 if(failure!=null&&failure.Status==401){allowPoll=false;SetStatus("Dostęp wygasł lub cofnięty. Sparuj ponownie.");}
                 else if(failure!=null&&failure.Status==403){allowPoll=false;SetStatus("Serwer odrzucił instalację TEST. Skontaktuj się z właścicielem.");}
@@ -352,8 +370,9 @@ internal sealed class Notifier : ApplicationContext
                 var result=(PollResult)e.Result;var feed=result.Tasks;
                 var comm=result.Communications;
                 if(comm!=null&&feed.day!=comm.day)comm=null; // midnight between requests
-                if(visibleNotice!=null&&(comm==null||!comm.ready||!comm.items.Exists(item=>item.Key==visibleNotice.Key)))CloseBanner();
-                if(result.CommunicationsStatus==401){allowPoll=false;CloseBanner();CloseTaskBanner();SetStatus("Dostęp wygasł. Sparuj ponownie.");return;}
+                foreach(var card in new List<NoticeCard>(cards))
+                    if(!card.Demo&&(comm==null||!comm.ready||!comm.items.Exists(item=>item.Key==card.Item.Key)))CloseCard(card);
+                if(result.CommunicationsStatus==401){allowPoll=false;CloseAllCards();CloseTaskBanner();SetStatus("Dostęp wygasł. Sparuj ponownie.");return;}
                 var pending=Rules.Pending(feed,state);
                 // Keep required passive task reminders independent of a persistent notice.
                 // They use a separate corner and never overlap the interactive banner.
@@ -366,15 +385,14 @@ internal sealed class Notifier : ApplicationContext
                     if(!ShowBanner(title,detail)){try{store.Save(state);}catch{allowPoll=false;}SetStatus("Przypomnienia oczekują na wolne miejsce na ekranie.");}
                     else{state=marked;SetStatus("Wyświetlono przypomnienie · "+DateTime.Now.ToString("HH:mm"));}
                 }
-                // Do not replace an unconfirmed communication or open over a task banner.
-                if(banner!=null||taskBanner!=null)return;
+                // Keep shown notices in place; append new occurrences to the free stack slots.
                 if(comm!=null&&comm.ready){
                     var notices=Rules.PendingCommunications(comm,state,DateTime.UtcNow,replay);
-                    if(notices.Count>0){
-                        var item=notices[0];
-                        if(!ShowCommunication(item,false)){SetStatus("Nie można pokazać komunikatu bez zmiany fokusu.");return;}
-                        SetStatus("Komunikat POS · "+DateTime.Now.ToString("HH:mm"));return;
+                    foreach(var item in notices){
+                        if(cards.Exists(c=>!c.Demo&&c.Item.Key==item.Key))continue;
+                        if(!ShowCommunication(item,false))break;
                     }
+                    if(cards.Count>0){SetStatus("Komunikaty POS · "+DateTime.Now.ToString("HH:mm"));return;}
                 }
                 if(replay){
                     SetStatus(comm!=null&&comm.ready?"Brak aktualnych komunikatów":result.CommunicationsStatus==403?"Sparuj urządzenie kodem z komunikatami POS":"Komunikaty POS niedostępne.");
@@ -386,74 +404,113 @@ internal sealed class Notifier : ApplicationContext
     }
     private void DemoCommunication()
     {
-        if(polling||acknowledging||pairing||banner!=null||taskBanner!=null)return;
-        ShowCommunication(new Communication{title="Próba lokalna",message="Dotknij przycisku, aby sprawdzić, czy baner pozwala kliknąć bez przełączania okna SOGA. To nie jest rzeczywisty komunikat.",show_until="--:--"},true);
+        if(polling||acknowledging||pairing||cards.Count>0||taskBanner!=null)return;
+        ShowCommunication(new Communication{title="Próba lokalna 1",message="Dotknij przycisku, aby sprawdzić, czy można kliknąć bez przełączania SOGA."},true);
+        ShowCommunication(new Communication{title="Próba lokalna 2",message="Druga karta powinna być pod pierwszą. To próba bez zapisu."},true);
+    }
+    private List<Size> CardSizes()
+    {
+        var sizes=new List<Size>();foreach(var card in cards)sizes.Add(card.Form.Size);return sizes;
     }
     private bool ShowCommunication(Communication item,bool demo)
     {
-        if(banner!=null||taskBanner!=null)return false;
+        if(cards.Count>=2||taskBanner!=null||cards.Exists(c=>c.Demo!=demo))return false;
         IntPtr previous=GetForegroundWindow();
+        if(cards.Count==0)stackArea=Screen.FromHandle(previous).WorkingArea;
+        NoticeCard card=null;
         try{
-            var form=new CommunicationBanner(Screen.FromHandle(previous).WorkingArea,item,demo);
-            banner=form;visibleNotice=demo?null:item;
-            form.ConfirmClicked+=(s,e)=>{if(demo){form.Complete("Próba kliknięcia OK — bez zapisu.");hide.Stop();hide.Interval=2200;hide.Start();}else Acknowledge(item,form);};
+            var form=new CommunicationBanner(stackArea,item,demo);
+            card=new NoticeCard{Item=item,Form=form,Demo=demo};
+            var sizes=CardSizes();sizes.Add(form.Size);
+            var positions=Rules.StackBounds(stackArea,sizes);
+            if(positions.Count!=sizes.Count){form.Dispose();return false;}
+            form.Location=positions[positions.Count-1].Location;
+            form.ConfirmClicked+=(s,e)=>{
+                if(demo){form.Complete("Próba OK — bez zapisu.");CloseAfter(card,900);}
+                else Acknowledge(card);
+            };
             form.LaterClicked+=(s,e)=>{
-                if(acknowledging)return;
-                if(demo){CloseBanner();return;}
+                if(demo){CloseCard(card);return;}
+                if(acknowledging){form.Retry("Poczekaj na zapis.");return;}
                 try{
                     var next=Rules.Snooze(item,state,DateTime.UtcNow);
-                    store.Save(next);state=next;CloseBanner();SetStatus("Odroczono komunikat o 15 min.");Poll();
-                }catch{form.Retry("Nie zapisano odroczenia. Spróbuj ponownie.");}
+                    store.Save(next);state=next;CloseCard(card);SetStatus("Odroczono komunikat o 15 min.");Poll();
+                }catch{form.Retry("Błąd odroczenia. Spróbuj ponownie.");}
             };
+            cards.Add(card);
             form.Show();
-            if(GetForegroundWindow()!=previous){CloseBanner();return false;}
-            hide.Stop();return true; // Remain visible while the server reports this occurrence pending.
-        }catch{CloseBanner();return false;}
+            if(GetForegroundWindow()!=previous){CloseCard(card);return false;}
+            return true;
+        }catch{if(card!=null){if(cards.Contains(card))CloseCard(card);else card.Form.Dispose();}return false;}
     }
-    private void Acknowledge(Communication item,CommunicationBanner form)
+    private void Acknowledge(NoticeCard card)
     {
-        if(exiting||acknowledging||form!=banner)return;
-        if(!Rules.ValidToken(state.token)){form.Complete("Brak parowania. Otwórz moduł TEST.");return;}
-        acknowledging=true;hide.Stop();Busy(true);form.Working();
+        var form=card.Form;
+        if(exiting||!cards.Contains(card))return;
+        if(acknowledging){form.Retry("Poczekaj na zapis.");return;}
+        if(!Rules.ValidToken(state.token)){form.Complete("Brak parowania.");return;}
+        acknowledging=true;Busy(true);form.Working();
         string token=state.token;
-        var worker=new BackgroundWorker();worker.DoWork+=(s,e)=>e.Result=Api.Acknowledge(token,item);
+        var worker=new BackgroundWorker();worker.DoWork+=(s,e)=>e.Result=Api.Acknowledge(token,card.Item);
         worker.RunWorkerCompleted+=(s,e)=>{
             acknowledging=false;worker.Dispose();if(exiting)return;Busy(polling);
-            if(form!=banner)return;
+            if(!cards.Contains(card))return;
             if(e.Error==null){
-                var result=(AckResult)e.Result;
                 ackGeneration++;
-                form.Complete(result.alreadyAcknowledged?"Komunikat już potwierdzony.":"Potwierdzono — stanowisko POS.");
-                SetStatus("Komunikat potwierdzony.");hide.Interval=2200;hide.Start();return;
+                form.Complete("Potwierdzono · POS");
+                SetStatus("Komunikat potwierdzony.");CloseAfter(card,900);return;
             }
             var fail=e.Error as ApiFailure;
             if(fail!=null&&(fail.Status==401||fail.Status==403||fail.Status==409||fail.Status==404)){
-                ackGeneration++;form.Complete("Komunikat już niedostępny lub brak dostępu.");hide.Interval=4500;hide.Start();
-                if(fail.Status==401)allowPoll=false;
-                SetStatus("Nie zapisano nowego potwierdzenia.");return;
+                ackGeneration++;form.Complete("Komunikat niedostępny.");
+                if(fail.Status==401){allowPoll=false;CloseAllCards();CloseTaskBanner();SetStatus("Dostęp wygasł. Sparuj ponownie.");return;}
+                SetStatus("Nie zapisano nowego potwierdzenia.");CloseAfter(card,3000);return;
             }
-            form.Retry("Nie potwierdzono zapisu. Spróbuj ponownie.");
+            form.Retry("Błąd zapisu. Spróbuj ponownie.");
         };worker.RunWorkerAsync();
     }
+    private void CloseAfter(NoticeCard card,int ms)
+    {
+        if(card.CloseTimer!=null)card.CloseTimer.Dispose();
+        card.CloseTimer=new UiTimer{Interval=ms};
+        card.CloseTimer.Tick+=(s,e)=>{CloseCard(card);Poll();};card.CloseTimer.Start();
+    }
+    private void Reflow()
+    {
+        var positions=Rules.StackBounds(stackArea,CardSizes());
+        for(int i=0;i<positions.Count;i++){
+            var form=cards[i].Form;
+            if(form.Location!=positions[i].Location){
+                // Moving a second card under a finger must not confirm it accidentally.
+                form.GuardAfterMove();form.Location=positions[i].Location;
+            }
+        }
+    }
+    private void CloseCard(NoticeCard card)
+    {
+        if(!cards.Remove(card))return;
+        if(card.CloseTimer!=null){card.CloseTimer.Stop();card.CloseTimer.Dispose();}
+        card.Form.Close();card.Form.Dispose();Reflow();
+    }
+    private void CloseAllCards(){foreach(var card in new List<NoticeCard>(cards))CloseCard(card);}
     private bool ShowBanner(string title,string detail)
     {
         if(taskBanner!=null)return false;IntPtr previous=GetForegroundWindow();
         try{
             var area=Screen.FromHandle(previous).WorkingArea;
             var form=new Banner(area,title,detail);
-            if(banner!=null&&form.Bounds.IntersectsWith(banner.Bounds)){
+            if(cards.Exists(c=>form.Bounds.IntersectsWith(c.Form.Bounds))){
                 form.Location=new Point(area.Left+12,area.Top+12);
-                if(form.Bounds.IntersectsWith(banner.Bounds)){form.Dispose();return false;}
+                if(cards.Exists(c=>form.Bounds.IntersectsWith(c.Form.Bounds))){form.Dispose();return false;}
             }
             taskBanner=form;taskBanner.Show();
             if(GetForegroundWindow()!=previous){CloseTaskBanner();return false;}
             hideTasks.Start();return true;
         }catch{CloseTaskBanner();return false;}
     }
-    private void CloseBanner(){hide.Stop();visibleNotice=null;if(banner!=null){banner.Close();banner.Dispose();banner=null;}}
     private void CloseTaskBanner(){hideTasks.Stop();if(taskBanner!=null){taskBanner.Close();taskBanner.Dispose();taskBanner=null;}}
-    protected override void ExitThreadCore(){exiting=true;timer.Stop();CloseBanner();CloseTaskBanner();tray.Visible=false;base.ExitThreadCore();}
-    protected override void Dispose(bool disposing){if(disposing){timer.Dispose();hide.Dispose();hideTasks.Dispose();tray.ContextMenuStrip.Dispose();tray.Dispose();}base.Dispose(disposing);}
+    protected override void ExitThreadCore(){exiting=true;timer.Stop();CloseAllCards();CloseTaskBanner();tray.Visible=false;base.ExitThreadCore();}
+    protected override void Dispose(bool disposing){if(disposing){timer.Dispose();hideTasks.Dispose();tray.ContextMenuStrip.Dispose();tray.Dispose();}base.Dispose(disposing);}
 }
 
 internal sealed class PairDialog : Form
@@ -504,33 +561,43 @@ internal sealed class CommunicationBanner : Form
     private readonly Button confirm, later;
     private readonly Label info;
     private readonly UiTimer arm=new UiTimer();
+    private bool busy,completed;
     internal event EventHandler ConfirmClicked, LaterClicked;
     internal CommunicationBanner(Rectangle area,Communication item,bool demo)
     {
         Text="Café Flore · Komunikat TEST";FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;
         StartPosition=FormStartPosition.Manual;AutoScaleMode=AutoScaleMode.None;TopMost=true;
-        BackColor=Color.FromArgb(43,74,58);ForeColor=Color.White;
-        int w=Math.Min(420,Math.Max(240,area.Width-24));
-        int maxH=Math.Min(330,Math.Max(190,area.Height-24));
-        string copy=item.title+"\r\n\r\n"+item.message;
+        BackColor=Color.FromArgb(38,70,55);ForeColor=Color.White;
+        int w=Math.Min(320,Math.Max(240,area.Width-20));
+        int maxH=Math.Min(184,Math.Max(120,area.Height/2-20));
         int bodyHeight;
-        using(var bodyFont=new Font("Segoe UI",11))
-            bodyHeight=TextRenderer.MeasureText(copy,bodyFont,new Size(Math.Max(100,w-48),10000),TextFormatFlags.WordBreak|TextFormatFlags.TextBoxControl).Height+10;
-        int h=Math.Min(maxH,Math.Max(190,bodyHeight+124));
-        ClientSize=new Size(w,h);Location=new Point(Math.Max(area.Left,area.Right-w-12),area.Top+12);
-        var heading=new Label{Text=demo?"Café Flore · PRÓBA":"Café Flore · KOMUNIKAT TEST",Location=new Point(14,9),Size=new Size(w-28,22),ForeColor=Color.FromArgb(208,229,188),Font=new Font("Segoe UI",10,FontStyle.Bold)};
-        var message=new TextBox{Text=copy,Location=new Point(14,35),Size=new Size(w-28,h-119),Multiline=true,ReadOnly=true,ScrollBars=bodyHeight>h-119?ScrollBars.Vertical:ScrollBars.None,TabStop=false,BorderStyle=BorderStyle.None,BackColor=BackColor,ForeColor=ForeColor,Font=new Font("Segoe UI",11)};
-        info=new Label{Text=demo?"Próba bez zapisu":"Ważne do "+item.show_until+" · potwierdza stanowisko POS",Location=new Point(14,h-79),Size=new Size(w-28,32),ForeColor=Color.FromArgb(208,229,188),Font=new Font("Segoe UI",9)};
-        confirm=new Button{Text="Przyjęłam do wiadomości",Location=new Point(14,h-43),Size=new Size(w-146,34),FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(208,229,188),ForeColor=Color.FromArgb(29,55,43),Font=new Font("Segoe UI",10,FontStyle.Bold),TabStop=false,Enabled=false};
-        later=new Button{Text="Później · 15 min",Location=new Point(w-124,h-43),Size=new Size(110,34),FlatStyle=FlatStyle.Flat,BackColor=BackColor,ForeColor=ForeColor,TabStop=false,Enabled=false};
+        using(var bodyFont=new Font("Segoe UI",10))
+        using(var titleFont=new Font("Segoe UI",11,FontStyle.Bold)){
+            var measure=new Size(w-40,10000);
+            bodyHeight=TextRenderer.MeasureText(item.title,titleFont,measure,TextFormatFlags.WordBreak|TextFormatFlags.TextBoxControl).Height+
+                TextRenderer.MeasureText(item.message,bodyFont,measure,TextFormatFlags.WordBreak|TextFormatFlags.TextBoxControl).Height+8;
+        }
+        int h=Math.Min(maxH,Math.Max(112,bodyHeight+70));
+        ClientSize=new Size(w,h);
+        info=new Label{Text=demo?"Café Flore · PRÓBA":"Café Flore · TEST",Location=new Point(10,6),Size=new Size(w-20,20),ForeColor=Color.FromArgb(208,229,188),Font=new Font("Segoe UI",9,FontStyle.Bold),AutoEllipsis=true};
+        var message=new RichTextBox{Location=new Point(10,29),Size=new Size(w-20,h-70),ReadOnly=true,ScrollBars=RichTextBoxScrollBars.Vertical,TabStop=false,BorderStyle=BorderStyle.None,BackColor=BackColor,ForeColor=ForeColor,Font=new Font("Segoe UI",10),DetectUrls=false,WordWrap=true};
+        message.Text=item.title+"\n"+item.message;
+        using(var titleFont=new Font("Segoe UI",11,FontStyle.Bold)){
+            message.Select(0,item.title.Length);message.SelectionFont=titleFont;
+        }
+        message.Select(0,0);message.ScrollToCaret();
+        confirm=new Button{Text="Przyjęłam do wiadomości",Location=new Point(10,h-37),Size=new Size(w-116,32),FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(244,249,241),ForeColor=Color.FromArgb(29,55,43),Font=new Font("Segoe UI",9),TabStop=false,Enabled=false};
+        later=new Button{Text="Za 15 min",Location=new Point(w-100,h-37),Size=new Size(90,32),FlatStyle=FlatStyle.Flat,BackColor=BackColor,ForeColor=ForeColor,Font=new Font("Segoe UI",9),TabStop=false,Enabled=false};
         confirm.Click+=(s,e)=>{if(ConfirmClicked!=null)ConfirmClicked(this,EventArgs.Empty);};
         later.Click+=(s,e)=>{if(LaterClicked!=null)LaterClicked(this,EventArgs.Empty);};
-        Controls.AddRange(new Control[]{heading,message,info,confirm,later});
-        arm.Interval=1100;arm.Tick+=(s,e)=>{arm.Stop();confirm.Enabled=true;later.Enabled=true;};Shown+=(s,e)=>arm.Start();
+        Controls.AddRange(new Control[]{info,message,confirm,later});
+        arm.Interval=1100;arm.Tick+=(s,e)=>{arm.Stop();if(!busy&&!completed){confirm.Enabled=true;later.Enabled=true;}};
+        Shown+=(s,e)=>GuardAfterMove();
     }
-    internal void Working(){arm.Stop();confirm.Enabled=false;later.Enabled=false;info.Text="Zapisywanie na serwerze…";}
-    internal void Retry(string text){info.Text=text;confirm.Enabled=true;later.Enabled=true;}
-    internal void Complete(string text){info.Text=text;confirm.Enabled=false;later.Enabled=false;}
+    internal void GuardAfterMove(){arm.Stop();confirm.Enabled=false;later.Enabled=false;if(!busy&&!completed)arm.Start();}
+    internal void Working(){busy=true;GuardAfterMove();info.Text="Zapisywanie…";}
+    internal void Retry(string text){busy=false;info.Text=text;GuardAfterMove();}
+    internal void Complete(string text){busy=false;completed=true;info.Text=text;GuardAfterMove();}
     protected override bool ShowWithoutActivation{get{return true;}}
     protected override CreateParams CreateParams{get{var cp=base.CreateParams;cp.ExStyle|=WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW;return cp;}}
     protected override void WndProc(ref Message m){if(m.Msg==WM_MOUSEACTIVATE){m.Result=new IntPtr(MA_NOACTIVATE);return;}base.WndProc(ref m);}
@@ -565,6 +632,14 @@ internal static class SelfTest
             var second=new Communication{id="12345678-1234-1234-1234-123456789abd",title="Second",message="Synthetic",occurrence_day=feed.day,revision=1,show_from="11:01",show_until="12:00"};
             communications.items.Insert(0,second);
             Check(Rules.PendingCommunications(communications,marked,now,false)[0].Key==notice.Key);
+            // Layout: two compact cards stacked, no intersection; overflow remains pending.
+            var screen=new Rectangle(0,0,1024,728);
+            var size=new Size(320,128);var sizes=new List<Size>{size,size,size};
+            var positions=Rules.StackBounds(screen,sizes);
+            Check(positions.Count==2&&positions[0].Right==positions[1].Right&&positions[0].Bottom+8==positions[1].Top&&!positions[0].IntersectsWith(positions[1]));
+            Check(positions[1].Bottom<=screen.Top+screen.Height/2);
+            Check(Rules.StackBounds(new Rectangle(-640,0,640,400),sizes).Count==1);
+            Check(Rules.StackBounds(screen,new List<Size>{size})[0]==positions[0]);
             var snoozed=Rules.Snooze(notice,marked,now);store.Save(snoozed);
             var restored=store.Load();
             Check(Rules.Pending(feed,restored).Count==0);
