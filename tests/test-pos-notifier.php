@@ -5,6 +5,8 @@ require dirname(__DIR__).'/private/src/PosNotifier.php';
 use CafeFlore\App;
 use CafeFlore\ApiError;
 use CafeFlore\PosNotifier;
+use CafeFlore\Announcements;
+require_once dirname(__DIR__).'/private/src/Announcements.php';
 function ok(bool $v,string $why):void{if(!$v)throw new RuntimeException($why);}
 function refused(callable $fn,int $code):void{try{$fn();throw new RuntimeException('Request accepted');}catch(ApiError $e){ok($e->status===$code,'Wrong rejection status '.$e->status);}}
 // Explicitly isolated synthetic fixture; no real target identifier or credentials.
@@ -68,5 +70,80 @@ try {
     ok(PosNotifier::groups([[...$actual,'status'=>'doing']],[],$today,'12:00')[0]['time']==='09:00','In-progress task disappeared');
     ok(PosNotifier::groups([[...$actual,'deleted'=>1]],[$new],$today,'15:00')===[],'Deleted recurring occurrence resurrected');
     refused(fn()=>PosNotifier::groups([],[$new,$new],$today,'15:00'),409);
+    // POS communications: independent, opt-in and station-only.
+    $existing=[];
+    foreach(['tasks','events','routines','members','routine_rules','settings'] as $table)$existing[$table]=$app->all('SELECT * FROM flore_'.$table);
+    $legacy=$pos->pair(['code'=>$pos->manage($owner,'POST',['action'=>'generate'])['code']])['token'];
+    refused(fn()=>$pos->manage($owner,'POST',['action'=>'generate-communications']),409);
+    refused(fn()=>$pos->communications($legacy,$clock),403);
+    refused(fn()=>$pos->acknowledgeCommunication($legacy,[],$clock),403);
+    refused(fn()=>$pos->communications(str_repeat('0',64),$clock),401);
+    foreach(['003-announcements.sql','004-announcement-sunset.sql'] as $file){
+        foreach(array_filter(array_map('trim',explode(';',file_get_contents(dirname(__DIR__).'/private/migrations/'.$file)))) as $sql)$app->db->exec($sql);
+    }
+    $ann=new Announcements($app,fn()=>$clock);
+    $payload=['title'=>'Synthetic notice','message'=>'Only synthetic text','weekdays'=>127,'starts_on'=>$today,'ends_on'=>$today,'show_from'=>'11:00','show_until'=>'13:00','active'=>true];
+    $historical=$ann->manage('POST',$payload,$owner)['id'];
+    $key=fn($id,$rev=1)=>['id'=>$id,'revision'=>$rev,'occurrence_day'=>$today];
+    ok(!$ann->acknowledge($key($historical),$employee)['alreadyAcknowledged'],'Legacy acknowledgement failed');
+    ok(!$ann->posReady(),'Unexpected POS schema');
+    refused(fn()=>$ann->manage('POST',[...$payload,'pos_visible'=>true],$owner),409);
+    $migration=array_values(array_filter(array_map('trim',explode(';',file_get_contents(dirname(__DIR__).'/private/migrations/005-pos-communications.sql')))));
+    ok(count($migration)===2,'Unexpected migration operations');
+    $app->db->exec($migration[0]);
+    ok(!$ann->posReady(),'Partial migration enables POS');
+    refused(fn()=>$pos->manage($owner,'POST',['action'=>'generate-communications']),409);
+    $app->db->exec($migration[1]);
+    ok($ann->posReady(),'POS migration not detected');
+    $old=$app->one('SELECT * FROM flore_announcement_acks WHERE announcement_id=?',[$historical]);
+    ok($old['acknowledged_by']===$employee['id']&&$old['acknowledged_source']==='employee','Migration lost earlier attribution');
+    ok((int)$app->one('SELECT pos_visible FROM flore_announcements WHERE id=?',[$historical])['pos_visible']===0,'Migration exposed old message');
+    refused(fn()=>$pos->manage($employee,'POST',['action'=>'generate-communications']),403);
+    refused(fn()=>$ann->manage('POST',[...$payload,'pos_visible'=>'true'],$owner),400);
+    $hidden=$ann->manage('POST',[...$payload,'title'=>'Hidden synthetic text'],$owner)['id'];
+    $visible=$ann->manage('POST',[...$payload,'pos_visible'=>true],$owner)['id'];
+    $paused=$ann->manage('POST',[...$payload,'pos_visible'=>true,'active'=>false],$owner)['id'];
+    $early=$ann->manage('POST',[...$payload,'pos_visible'=>true,'show_from'=>'13:00','show_until'=>'14:00'],$owner)['id'];
+    $late=$ann->manage('POST',[...$payload,'pos_visible'=>true,'show_from'=>'09:00','show_until'=>'10:00'],$owner)['id'];
+    $pairComm=$pos->manage($owner,'POST',['action'=>'generate-communications']);
+    ok($pairComm['pairCommunications']&&!$pairComm['communicationsEnabled'],'Enhanced scope granted before pairing');
+    refused(fn()=>$pos->communications($legacy,$clock),403);
+    $station=$pos->pair(['code'=>$pairComm['code']])['token'];
+    refused(fn()=>$pos->feed($legacy,$clock),401);
+    ok($pos->manage($owner,'GET',[])['communicationsEnabled'],'Enhanced scope missing');
+    $feed=$pos->communications($station,$clock);
+    ok(array_keys($feed)===['version','ready','day','items']&&$feed['version']===1&&$feed['ready']&&$feed['day']===$today&&count($feed['items'])===1,'Wrong POS feed scope');
+    ok($feed['items'][0]===['id'=>$visible,'title'=>$payload['title'],'message'=>$payload['message'],'revision'=>1,'occurrence_day'=>$today,'show_until'=>'13:00','show_from'=>'11:00'],'Wrong POS projection');
+    foreach([$hidden,$paused,$early,$late] as $id)refused(fn()=>$pos->acknowledgeCommunication($station,$key($id),$clock),409);
+    refused(fn()=>$pos->acknowledgeCommunication($station,$key($visible,2),$clock),409);
+    refused(fn()=>$pos->acknowledgeCommunication($station,[...$key($visible),'occurrence_day'=>'2000-01-01'],$clock),409);
+    refused(fn()=>$pos->acknowledgeCommunication($station,[...$key($visible),'acknowledged_by'=>$employee['id']],$clock),400);
+    ok(!$pos->acknowledgeCommunication($station,$key($visible),$clock)['alreadyAcknowledged'],'Station ack failed');
+    ok($pos->acknowledgeCommunication($station,$key($visible),$clock)['alreadyAcknowledged'],'Station ack not idempotent');
+    ok($ann->acknowledge($key($visible),$employee)['alreadyAcknowledged'],'Cross-channel ack not idempotent');
+    ok($pos->communications($station,$clock)['items']===[],'Acknowledged notice still in POS feed');
+    $row=$app->one('SELECT * FROM flore_announcement_acks WHERE announcement_id=?',[$visible]);
+    ok($row['acknowledged_by']===null&&$row['acknowledged_source']==='pos','Station ack falsely attributed to employee');
+    $history=$ann->manage('GET',[],$owner)['acks'];
+    ok(count(array_filter($history,fn($r)=>$r['announcement_id']===$visible&&$r['acknowledged_name']==='Stanowisko POS'&&$r['acknowledged_source']==='pos'))===1,'History incorrect');
+    ok(count(array_filter($ann->manage('GET',[],$employee)['items'],fn($r)=>$r['id']===$visible))===0,'Acknowledged notice stays in employee list');
+    // Visibility alone must not resend a previously acknowledged occurrence.
+    $ann->manage('PATCH',[...$payload,'id'=>$visible,'version'=>1,'pos_visible'=>false],$owner);
+    $ann->manage('PATCH',[...$payload,'id'=>$visible,'version'=>2,'pos_visible'=>true],$owner);
+    ok($pos->communications($station,$clock)['items']===[],'Visibility edit resent acknowledgement');
+    refused(fn()=>$ann->manage('PATCH',[...$payload,'id'=>$visible,'version'=>3],$owner),409);
+    $ann->manage('PATCH',[...$payload,'id'=>$visible,'version'=>3,'pos_visible'=>true,'message'=>'Revised synthetic text'],$owner);
+    refused(fn()=>$pos->acknowledgeCommunication($station,$key($visible),$clock),409);
+    ok($ann->acknowledge($key($visible,2),$employee)['alreadyAcknowledged']===false,'Employee first ack failed');
+    ok($pos->acknowledgeCommunication($station,$key($visible,2),$clock)['alreadyAcknowledged'],'Station did not respect earlier employee ack');
+    ok($app->one('SELECT acknowledged_source FROM flore_announcement_acks WHERE announcement_id=? AND revision=2',[$visible])['acknowledged_source']==='employee','Station replaced employee attribution');
+    $_SERVER['HTTP_X_FLORE_DEVICE']=$station;
+    refused(fn()=>$app->dispatch('data','GET',[]),401);refused(fn()=>$app->dispatch('export','GET',[]),401);
+    ok(array_keys($pos->feed($station,$clock))===['day','groups','expiresAt'],'Task channel changed');
+    $pos->manage($owner,'POST',['action'=>'revoke']);
+    refused(fn()=>$pos->communications($station,$clock),401);
+    refused(fn()=>$pos->acknowledgeCommunication($station,$key($visible,2),$clock),401);
+    foreach($existing as $table=>$rows)ok($app->all('SELECT * FROM flore_'.$table)===$rows,'Communications changed existing table '.$table);
+    echo "POS communications: partial migration, explicit scope, minimal feed, station attribution, cross-channel idempotence, revision, revocation and isolation passed.\n";
     echo "POS notifier: isolated database, authentication, rate limit, one-time pairing, revocation, expiry, minimal read-only due groups, no materialization or data writes passed.\n";
 }finally{foreach(glob($private.'/*')?:[] as $p)unlink($p);rmdir($private);}

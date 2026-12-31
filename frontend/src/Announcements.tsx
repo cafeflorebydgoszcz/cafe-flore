@@ -4,17 +4,17 @@ import { AlertTriangle, Bell, Check, Plus, RefreshCw } from "lucide-react";
 type Notice = {
   id:string; title:string; message:string; weekdays:number; starts_on:string; ends_on:string|null;
   show_from:string; show_until:string; active:number; version:number; revision:number;
-  schedule_mode?:"fixed"|"sunset"; sunset_offset?:number|null; sunset_duration?:number|null;
+  pos_visible?:number; schedule_mode?:"fixed"|"sunset"; sunset_offset?:number|null; sunset_duration?:number|null;
   today_window?:{from:string;until:string}|null;
 };
 type CurrentNotice = Pick<Notice,"id"|"title"|"message"|"revision"|"show_until"> & { occurrence_day:string };
 type Acknowledgement = {
   announcement_id:string; revision:number; occurrence_day:string; acknowledged_at:string;
-  acknowledged_name:string|null; title_snapshot:string; message_snapshot:string;
+  acknowledged_name:string|null; acknowledged_source?:"employee"|"pos"; title_snapshot:string; message_snapshot:string;
 };
-type Feed<T> = { ready:boolean; today:string; items:T[]; acks?:Acknowledgement[]; sunsetReady?:boolean; sunsetToday?:string|null };
-type Editor = Omit<Notice,"id"|"version"|"revision"|"active"|"schedule_mode"|"sunset_offset"|"sunset_duration"|"today_window"> & {
-  active:boolean; id?:string; version?:number; once:boolean; schedule_mode:"fixed"|"sunset"; sunset_offset:number; sunset_duration:number;
+type Feed<T> = { ready:boolean; today:string; items:T[]; acks?:Acknowledgement[]; posReady?:boolean; sunsetReady?:boolean; sunsetToday?:string|null };
+type Editor = Omit<Notice,"id"|"version"|"revision"|"active"|"schedule_mode"|"sunset_offset"|"sunset_duration"|"today_window"|"pos_visible"> & {
+  pos_visible:boolean; active:boolean; id?:string; version?:number; once:boolean; schedule_mode:"fixed"|"sunset"; sunset_offset:number; sunset_duration:number;
 };
 const days = [{label:"Pon.",bit:2},{label:"Wt.",bit:4},{label:"Śr.",bit:8},{label:"Czw.",bit:16},{label:"Pt.",bit:32},{label:"Sob.",bit:64},{label:"Niedz.",bit:1}];
 function labelDate(value:string){return new Date(value+"T12:00:00").toLocaleDateString("pl-PL",{day:"numeric",month:"short",year:"numeric"});}
@@ -72,7 +72,7 @@ export function EmployeeAnnouncements(){
   </section>;
 }
 
-function emptyEditor(today:string):Editor{return {title:"",message:"",weekdays:127,starts_on:today,ends_on:null,show_from:"11:00",show_until:"12:00",active:false,once:false,schedule_mode:"fixed",sunset_offset:-30,sunset_duration:30};}
+function emptyEditor(today:string):Editor{return {title:"",message:"",weekdays:127,starts_on:today,ends_on:null,show_from:"11:00",show_until:"12:00",active:false,pos_visible:false,once:false,schedule_mode:"fixed",sunset_offset:-30,sunset_duration:30};}
 function sunsetPreset(editor:Editor,after:boolean):Editor{
   return {...editor,schedule_mode:"sunset",sunset_offset:after?30:-30,sunset_duration:30,show_from:"09:00",show_until:"20:00",
     title:after?"Atmosfera na sali":"Świeczki i oświetlenie",
@@ -83,7 +83,7 @@ function offsetLabel(offset:number){return offset===0?"O zachodzie słońca":Mat
 function scheduleLabel(item:Notice){
   return item.schedule_mode==="sunset"?offsetLabel(Number(item.sunset_offset))+" · ważność "+item.sunset_duration+" min · tylko "+item.show_from+"–"+item.show_until:item.show_from+"–"+item.show_until;
 }
-function editNotice(item:Notice):Editor{return {id:item.id,version:Number(item.version),title:item.title,message:item.message,weekdays:Number(item.weekdays),starts_on:item.starts_on,ends_on:item.ends_on,show_from:item.show_from,show_until:item.show_until,active:Number(item.active)===1,once:item.starts_on===item.ends_on,schedule_mode:item.schedule_mode??"fixed",sunset_offset:Number(item.sunset_offset??-30),sunset_duration:Number(item.sunset_duration??30)};}
+function editNotice(item:Notice):Editor{return {id:item.id,version:Number(item.version),title:item.title,message:item.message,weekdays:Number(item.weekdays),starts_on:item.starts_on,ends_on:item.ends_on,show_from:item.show_from,show_until:item.show_until,active:Number(item.active)===1,pos_visible:Number(item.pos_visible??0)===1,once:item.starts_on===item.ends_on,schedule_mode:item.schedule_mode??"fixed",sunset_offset:Number(item.sunset_offset??-30),sunset_duration:Number(item.sunset_duration??30)};}
 
 export function OwnerAnnouncements(){
   const {data,error,loading,refresh}=useAnnouncementFeed<Notice>(true);
@@ -96,7 +96,7 @@ export function OwnerAnnouncements(){
   async function save(e:FormEvent){
     e.preventDefault();if(!editor||locked.current)return;locked.current=true;setBusy(true);setActionError("");setSuccess("");
     try{
-      const payload={id:editor.id,version:editor.version,title:editor.title,message:editor.message,weekdays:editor.once?127:editor.weekdays,starts_on:editor.starts_on,ends_on:editor.once?editor.starts_on:editor.ends_on||null,show_from:editor.show_from,show_until:editor.show_until,active:editor.active,schedule_mode:editor.schedule_mode,sunset_offset:editor.sunset_offset,sunset_duration:editor.sunset_duration};
+      const payload={id:editor.id,version:editor.version,title:editor.title,message:editor.message,weekdays:editor.once?127:editor.weekdays,starts_on:editor.starts_on,ends_on:editor.once?editor.starts_on:editor.ends_on||null,show_from:editor.show_from,show_until:editor.show_until,active:editor.active,pos_visible:editor.pos_visible,schedule_mode:editor.schedule_mode,sunset_offset:editor.sunset_offset,sunset_duration:editor.sunset_duration};
       await request("announcements",editor.id?"PATCH":"POST",payload);
       setEditor(null);setSuccess("Zapisano komunikat.");await refresh();
     }catch(e){setActionError((e as Error).message);}finally{locked.current=false;setBusy(false);}
@@ -128,20 +128,22 @@ export function OwnerAnnouncements(){
         </>}
         <div className="announcement-fields"><label>{editor.once?"Data":"Od dnia"}<input type="date" required value={editor.starts_on} onChange={e=>patch("starts_on",e.target.value)}/></label>{!editor.once&&<label>Do dnia (opcjonalnie)<input type="date" min={editor.starts_on} value={editor.ends_on||""} onChange={e=>patch("ends_on",e.target.value||null)}/></label>}<label>{editor.schedule_mode==="sunset"?"Godziny pracy od":"Pokaż o"}<input type="time" required value={editor.show_from} onChange={e=>patch("show_from",e.target.value)}/></label><label>{editor.schedule_mode==="sunset"?"Godziny pracy do":"Wygaś o"}<input type="time" required value={editor.show_until} onChange={e=>patch("show_until",e.target.value)}/></label></div>
         <label className="announcement-active"><input type="checkbox" checked={editor.active} onChange={e=>patch("active",e.target.checked)}/> Opublikuj według harmonogramu</label>
+        {data.posReady&&<><label className="announcement-active"><input type="checkbox" checked={editor.pos_visible} onChange={e=>patch("pos_visible",e.target.checked)}/> Pokaż i pozwól potwierdzić na POS</label><p className="announcement-help">Treść będzie widoczna nad SOGA, także dla osób stojących przy kasie. Nie umieszczaj tutaj danych prywatnych. Kliknięcie zapisuje stanowisko POS, bez nazwiska.</p></>}
         {editor.id&&<p className="announcement-help">Zmiana treści lub harmonogramu tworzy nową wersję. Wcześniejsze potwierdzenia pozostają w historii.</p>}
         <div className="announcement-form-actions"><button type="button" className="button secondary" disabled={busy} onClick={()=>{setEditor(null);setActionError("");}}>Anuluj</button><button className="button primary" disabled={busy||(!editor.once&&!editor.weekdays)||editor.show_until<=editor.show_from}>Zapisz komunikat</button></div>
       </form>}
       <section className="announcement-list" aria-label="Harmonogram komunikatów">
         <h2>Komunikaty</h2>
+        {!data.posReady&&<p className="announcement-help">Opcja komunikatów na POS wymaga aktualizacji bazy.</p>}
         {!data.sunsetReady&&<p className="announcement-help">Harmonogram zachodu słońca będzie dostępny po aktualizacji bazy. Komunikaty o stałych godzinach działają bez zmian.</p>}
         {!data.items.length?<div className="announcement-empty"><strong>Nie ma jeszcze komunikatów</strong><p>Dodaj pierwszy komunikat, a potem wybierz godzinę i dni.</p></div>:data.items.map(item=><article key={item.id} className="announcement-row">
-          <div className="announcement-row-copy"><div><strong>{item.title}</strong><span className={"announcement-status "+(Number(item.active)===1?"active":"")}>{Number(item.active)===1?"Włączony":"Wstrzymany"}</span></div><p>{item.message}</p><small>{item.starts_on===item.ends_on?labelDate(item.starts_on):days.filter(day=>item.weekdays&day.bit).map(day=>day.label).join(" ")} · {scheduleLabel(item)}{item.starts_on!==item.ends_on?" · od "+labelDate(item.starts_on)+(item.ends_on?" do "+labelDate(item.ends_on):""):""}</small>{item.schedule_mode==="sunset"&&<small>Dzisiejsze okno: {item.today_window?item.today_window.from+"–"+item.today_window.until:"poza harmonogramem"}{Number(item.active)!==1?" (wstrzymany)":""}</small>}</div>
+          <div className="announcement-row-copy"><div><strong>{item.title}</strong><span className={"announcement-status "+(Number(item.active)===1?"active":"")}>{Number(item.active)===1?"Włączony":"Wstrzymany"}</span>{Number(item.pos_visible)===1&&<span className="announcement-status">POS</span>}</div><p>{item.message}</p><small>{item.starts_on===item.ends_on?labelDate(item.starts_on):days.filter(day=>item.weekdays&day.bit).map(day=>day.label).join(" ")} · {scheduleLabel(item)}{item.starts_on!==item.ends_on?" · od "+labelDate(item.starts_on)+(item.ends_on?" do "+labelDate(item.ends_on):""):""}</small>{item.schedule_mode==="sunset"&&<small>Dzisiejsze okno: {item.today_window?item.today_window.from+"–"+item.today_window.until:"poza harmonogramem"}{Number(item.active)!==1?" (wstrzymany)":""}</small>}</div>
           <div className="announcement-row-actions"><button className="button secondary" disabled={busy} onClick={()=>{setEditor(editNotice(item));setActionError("");setSuccess("");window.scrollTo({top:0,behavior:"instant"});}}>Edytuj</button><button className="button secondary" disabled={busy} onClick={()=>toggle(item)}>{Number(item.active)===1?"Wstrzymaj":"Włącz"}</button></div>
         </article>)}
       </section>
       <section className="announcement-list" aria-label="Historia potwierdzeń">
         <h2>Potwierdzenia <small>ostatnie 100 wpisów</small></h2>
-        {!data.acks?.length?<div className="announcement-empty">Brak potwierdzeń.</div>:data.acks.map(a=><article className="announcement-row" key={a.announcement_id+":"+a.revision+":"+a.occurrence_day}><div className="announcement-row-copy"><strong>{a.title_snapshot}</strong><p>{a.message_snapshot}</p><small>{a.acknowledged_name||"Konto niedostępne"} · {labelTime(a.acknowledged_at)} · wystąpienie {labelDate(a.occurrence_day)}</small></div><span className="announcement-status active"><Check size={15}/> Przyjęto</span></article>)}
+        {!data.acks?.length?<div className="announcement-empty">Brak potwierdzeń.</div>:data.acks.map(a=><article className="announcement-row" key={a.announcement_id+":"+a.revision+":"+a.occurrence_day}><div className="announcement-row-copy"><strong>{a.title_snapshot}</strong><p>{a.message_snapshot}</p><small>{a.acknowledged_source==="pos"?"Stanowisko POS (bez nazwiska)":a.acknowledged_name||"Konto niedostępne"} · {labelTime(a.acknowledged_at)} · wystąpienie {labelDate(a.occurrence_day)}</small></div><span className="announcement-status active"><Check size={15}/> Przyjęto</span></article>)}
       </section>
     </>}
   </div>;

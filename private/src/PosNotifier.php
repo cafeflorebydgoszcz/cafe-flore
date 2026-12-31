@@ -6,7 +6,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Throwable;
 
-/** Dedicated TEST-only pairing and read-only reminder feed. Device credentials
+/** Dedicated TEST-only pairing, reminder feed, optional restricted shared communications. Device credentials
  * are not member sessions and cannot authorize any other route. */
 final class PosNotifier {
     public const HOST='test.flore.brdabikes.pl';
@@ -35,9 +35,10 @@ final class PosNotifier {
         $raw=file_get_contents($this->path);
         try{$value=json_decode($raw===false?'':$raw,true,8,JSON_THROW_ON_ERROR);}
         catch(Throwable){throw new ApiError(503,'Nieprawidłowy magazyn parowania.');}
-        if(!is_array($value)||array_diff(array_keys($value),['pairHash','pairUntil','attempts','deviceHash','deviceUntil']))throw new ApiError(503,'Nieprawidłowy magazyn parowania.');
+        if(!is_array($value)||array_diff(array_keys($value),['pairHash','pairUntil','attempts','deviceHash','deviceUntil','pairCommunications','deviceCommunications']))throw new ApiError(503,'Nieprawidłowy magazyn parowania.');
         foreach(['deviceHash','pairHash'] as $key)if(isset($value[$key])&&(!is_string($value[$key])||!preg_match('/^[a-f0-9]{64}$/D',$value[$key])))throw new ApiError(503,'Nieprawidłowy magazyn parowania.');
         foreach(['deviceUntil','pairUntil','attempts'] as $key)if(isset($value[$key])&&(!is_int($value[$key])||$value[$key]<0))throw new ApiError(503,'Nieprawidłowy magazyn parowania.');
+        foreach(['pairCommunications','deviceCommunications'] as $key)if(isset($value[$key])&&!is_bool($value[$key]))throw new ApiError(503,'Nieprawidłowy magazyn parowania.');
         return $value;
     }
     private function writeState(array $state):void {
@@ -64,7 +65,9 @@ final class PosNotifier {
     private static function status(array $s,int $now):array {
         return ['paired'=>isset($s['deviceHash'])&&($s['deviceUntil']??0)>$now,
             'deviceExpiresAt'=>($s['deviceUntil']??0)>$now?(int)$s['deviceUntil']:null,
-            'pairPending'=>isset($s['pairHash'])&&($s['pairUntil']??0)>$now&&($s['attempts']??0)<self::MAX_ATTEMPTS];
+            'pairPending'=>isset($s['pairHash'])&&($s['pairUntil']??0)>$now&&($s['attempts']??0)<self::MAX_ATTEMPTS,
+            'communicationsEnabled'=>($s['deviceUntil']??0)>$now&&($s['deviceCommunications']??false)===true,
+            'pairCommunications'=>($s['pairUntil']??0)>$now&&($s['pairCommunications']??false)===true];
     }
     public function manage(array $user,string $method,array $body):array {
         App::admin($user);$this->guard();$now=time();
@@ -72,9 +75,14 @@ final class PosNotifier {
             if($method==='GET')return self::status($s,$now);
             if($method!=='POST'||array_diff(array_keys($body),['action']))throw new ApiError(400,'Nieprawidłowa operacja.');
             if(($body['action']??'')==='revoke'){$this->writeState([]);return self::status([],$now);}
-            if(($body['action']??'')!=='generate')throw new ApiError(400,'Nieprawidłowa operacja.');
+            if(!in_array($body['action']??'',['generate','generate-communications'],true))throw new ApiError(400,'Nieprawidłowa operacja.');
+            $communications=$body['action']==='generate-communications';
+            if($communications){
+                require_once __DIR__.'/Announcements.php';
+                if(!(new Announcements($this->app))->posReady())throw new ApiError(409,'Najpierw zaktualizuj bazę komunikatów TEST.');
+            }
             $code=strtoupper(bin2hex(random_bytes(8)));
-            $s['pairHash']=hash('sha256',$code);$s['pairUntil']=$now+self::PAIR_TTL;$s['attempts']=0;
+            $s['pairHash']=hash('sha256',$code);$s['pairUntil']=$now+self::PAIR_TTL;$s['attempts']=0;if($communications)$s['pairCommunications']=true;else unset($s['pairCommunications']);
             $this->writeState($s);
             return [...self::status($s,$now),'code'=>implode('-',str_split($code,4)),'pairExpiresAt'=>$s['pairUntil']];
         });
@@ -90,19 +98,40 @@ final class PosNotifier {
             if(!hash_equals($s['pairHash'],hash('sha256',$code))){$s['attempts']=(int)($s['attempts']??0)+1;$this->writeState($s);throw new ApiError(401,'Kod nieprawidłowy lub wygasł.');}
             $token=bin2hex(random_bytes(32));$until=$now+self::DEVICE_TTL;
             // Single device: pairing consumes the code and invalidates previous device atomically.
-            $this->writeState(['deviceHash'=>hash('sha256',$token),'deviceUntil'=>$until]);
+            $this->writeState(['deviceHash'=>hash('sha256',$token),'deviceUntil'=>$until,...(($s['pairCommunications']??false)===true?['deviceCommunications'=>true]:[])]);
             return ['token'=>$token,'expiresAt'=>$until];
         });
     }
     public function feed(string $token,?DateTimeImmutable $now=null):array {
-        if(!preg_match('/^[a-f0-9]{64}$/D',$token))throw new ApiError(401,'Urządzenie nie jest sparowane.');
-        $this->guard();
-        return $this->locked(function(array $s)use($token,$now){
-            if(!isset($s['deviceHash'])||($s['deviceUntil']??0)<=time()||!hash_equals($s['deviceHash'],hash('sha256',$token)))throw new ApiError(401,'Urządzenie nie jest sparowane lub dostęp wygasł.');
+        return $this->withDevice($token,false,function(array $s)use($now){
             $clock=($now??new DateTimeImmutable('now'))->setTimezone(new DateTimeZone('Europe/Warsaw'));
             return ['day'=>$clock->format('Y-m-d'),'groups'=>$this->readGroups($clock),'expiresAt'=>(int)$s['deviceUntil']];
         });
     }
+    private function withDevice(string $token,bool $communications,callable $fn):array {
+        if(!preg_match('/^[a-f0-9]{64}$/D',$token))throw new ApiError(401,'Urządzenie nie jest sparowane.');
+        $this->guard();
+        return $this->locked(function(array $s)use($token,$communications,$fn){
+            if(!isset($s['deviceHash'])||($s['deviceUntil']??0)<=time()||!hash_equals($s['deviceHash'],hash('sha256',$token)))throw new ApiError(401,'Urządzenie nie jest sparowane lub dostęp wygasł.');
+            if($communications&&($s['deviceCommunications']??false)!==true)throw new ApiError(403,'Urządzenie nie ma dostępu do komunikatów POS.');
+            return $fn($s);
+        });
+    }
+
+    /** Separate opt-in capability and versioned projection; existing feed stays identical. */
+    public function communications(string $token,?DateTimeImmutable $now=null):array {
+        return $this->withDevice($token,true,function()use($now){
+            require_once __DIR__.'/Announcements.php';
+            return (new Announcements($this->app,$now?fn()=>$now:null))->posFeed();
+        });
+    }
+    public function acknowledgeCommunication(string $token,array $body,?DateTimeImmutable $now=null):array {
+        return $this->withDevice($token,true,function()use($body,$now){
+            require_once __DIR__.'/Announcements.php';
+            return (new Announcements($this->app,$now?fn()=>$now:null))->acknowledgePos($body);
+        });
+    }
+
     /** Read actual rows and effective rules independently of opening web app; never materialize tasks. */
     public function readGroups(DateTimeImmutable $now):array {
         $now=$now->setTimezone(new DateTimeZone('Europe/Warsaw'));

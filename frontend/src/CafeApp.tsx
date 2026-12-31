@@ -306,7 +306,7 @@ function EmployeeWorkspace({user,cafeName,selectedDay,tasks,loading,freshAt,busy
   </div>;
 }
 
-type PosDeviceStatus={paired:boolean;deviceExpiresAt:number|null;pairPending:boolean;code?:string;pairExpiresAt?:number};
+type PosDeviceStatus={paired:boolean;deviceExpiresAt:number|null;pairPending:boolean;communicationsEnabled?:boolean;pairCommunications?:boolean;code?:string;pairExpiresAt?:number};
 function PosDeviceCard(){
   const [status,setStatus]=useState<PosDeviceStatus|null>(null);
   const [code,setCode]=useState<{value:string;expires:number}|null>(null);
@@ -318,7 +318,7 @@ function PosDeviceCard(){
     if(!result.pairPending)setCode(null);
   }catch(e){setError((e as Error).message);}finally{setBusy(false);}}
   useEffect(()=>{void load();const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer);},[]);
-  async function action(kind:"generate"|"revoke"){
+  async function action(kind:"generate"|"generate-communications"|"revoke"){
     if(busy)return;
     if(kind==="revoke"&&!window.confirm("Unieważnić dostęp urządzenia POS i każdy oczekujący kod parowania?"))return;
     setBusy(true);setError("");setCode(null);
@@ -328,11 +328,12 @@ function PosDeviceCard(){
   }
   const valid=code&&code.expires*1000>now;
   return <section className="settings-card pos-device-card"><span className="settings-icon"><Bell size={24}/></span><h2>Powiadomienia na POS · TEST</h2>
-    <p>Jedno urządzenie, tylko odczyt grup wspólnych obowiązków. Bez PIN-u i dostępu do raportów.</p>
+    <p>Jedno urządzenie. Odczyt grup wspólnych obowiązków; opcjonalnie komunikaty jawnie oznaczone do wyświetlenia na POS i ich wspólne potwierdzenie bez nazwiska. Bez PIN-u i dostępu do raportów.</p>
     <p role="status">{status?(status.paired?"Urządzenie sparowane"+(status.deviceExpiresAt?" · dostęp do "+dateTime(new Date(status.deviceExpiresAt*1000).toISOString()):""):"Brak aktywnego urządzenia"):"Sprawdzanie stanu..."}</p>
-    {code&&valid&&<div className="pos-device-code"><label>Kod jednorazowy (ważny jeszcze {Math.ceil((code.expires*1000-now)/60000)} min)</label><strong>{code.value}</strong><p>Wpisz kod w module Windows. Udane parowanie zastąpi poprzednie urządzenie. Nie wysyłaj kodu osobom trzecim.</p></div>}
+    {status?.paired&&<p>{status.communicationsEnabled?"Uprawnienia: obowiązki i komunikaty POS":"Uprawnienia: tylko obowiązki"}</p>}
+    {code&&valid&&<div className="pos-device-code"><label>Kod jednorazowy (ważny jeszcze {Math.ceil((code.expires*1000-now)/60000)} min)</label><strong>{code.value}</strong><p>{status?.pairCommunications?"Kod pozwoli wyświetlać i potwierdzać komunikaty POS.":"Kod tylko do obowiązków."}</p><p>Wpisz kod w module Windows. Udane parowanie zastąpi poprzednie urządzenie. Nie wysyłaj kodu osobom trzecim.</p></div>}
     {error&&<p role="alert" className="pos-device-error">{error}</p>}
-    <div className="pos-device-actions"><button className="button primary" disabled={busy} onClick={()=>action("generate")}>Wygeneruj kod</button><button className="button secondary" disabled={busy} onClick={load}>Odśwież stan</button><button className="button secondary" disabled={busy||!status||(status.paired===false&&!status.pairPending)} onClick={()=>action("revoke")}>Unieważnij dostęp</button></div>
+    <div className="pos-device-actions"><button className="button primary" disabled={busy} onClick={()=>action("generate")}>Kod tylko do obowiązków</button><button className="button primary" disabled={busy} onClick={()=>action("generate-communications")}>Kod z komunikatami POS</button><button className="button secondary" disabled={busy} onClick={load}>Odśwież stan</button><button className="button secondary" disabled={busy||!status||(status.paired===false&&!status.pairPending)} onClick={()=>action("revoke")}>Unieważnij dostęp</button></div>
   </section>;
 }
 

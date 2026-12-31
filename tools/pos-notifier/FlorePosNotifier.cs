@@ -61,6 +61,35 @@ public sealed class Feed
     public List<Group> groups { get; set; }
     public long expiresAt { get; set; }
 }
+public sealed class Communication
+{
+    public string id { get; set; }
+    public string title { get; set; }
+    public string message { get; set; }
+    public int revision { get; set; }
+    public string occurrence_day { get; set; }
+    public string show_from { get; set; }
+    public string show_until { get; set; }
+    internal string Key { get { return occurrence_day+"|notice|"+id+"|"+revision.ToString(CultureInfo.InvariantCulture); } }
+}
+public sealed class CommunicationsFeed
+{
+    public int version { get; set; }
+    public bool ready { get; set; }
+    public string day { get; set; }
+    public List<Communication> items { get; set; }
+}
+public sealed class AckResult
+{
+    public bool ok { get; set; }
+    public bool alreadyAcknowledged { get; set; }
+}
+internal sealed class PollResult
+{
+    internal Feed Tasks;
+    internal CommunicationsFeed Communications;
+    internal int CommunicationsStatus;
+}
 public sealed class PairResult
 {
     public string token { get; set; }
@@ -93,6 +122,26 @@ internal static class Rules
         ValidateFeed(feed);
         var sent = state.day == feed.day ? new HashSet<string>(state.sent,StringComparer.Ordinal) : new HashSet<string>(StringComparer.Ordinal);
         return feed.groups.FindAll(group => !sent.Contains(group.key));
+    }
+    internal static void ValidateCommunications(CommunicationsFeed feed)
+    {
+        if(feed==null||feed.version!=1||!ValidDay(feed.day)||feed.items==null||feed.items.Count>30||(!feed.ready&&feed.items.Count!=0))throw new InvalidDataException();
+        var keys=new HashSet<string>(StringComparer.Ordinal);
+        foreach(var item in feed.items)
+            if(item==null||item.occurrence_day!=feed.day||item.id==null||!Regex.IsMatch(item.id,"^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$")||item.revision<1||item.title==null||item.title.Length<1||item.title.Length>240||item.message==null||item.message.Length<1||item.message.Length>2000||!ValidTime(item.show_from)||!ValidTime(item.show_until)||String.CompareOrdinal(item.show_until,item.show_from)<=0||!keys.Add(item.Key))throw new InvalidDataException();
+    }
+    private static bool ValidTime(string v){return v!=null&&Regex.IsMatch(v,"^([01][0-9]|2[0-3]):[0-5][0-9]$");}
+    internal static List<Communication> PendingCommunications(CommunicationsFeed feed,LocalState state,bool replay)
+    {
+        ValidateCommunications(feed);
+        var sent=state.day==feed.day?new HashSet<string>(state.sent,StringComparer.Ordinal):new HashSet<string>(StringComparer.Ordinal);
+        return feed.items.FindAll(item=>replay||!sent.Contains(item.Key));
+    }
+    internal static LocalState MarkCommunication(Communication item,LocalState state)
+    {
+        var sent=state.day==item.occurrence_day?new HashSet<string>(state.sent,StringComparer.Ordinal):new HashSet<string>(StringComparer.Ordinal);
+        sent.Add(item.Key);
+        return new LocalState{token=state.token,day=item.occurrence_day,sent=new List<string>(sent)};
     }
     internal static LocalState Mark(Feed feed, LocalState state, List<Group> groups)
     {
@@ -148,7 +197,7 @@ internal static class Api
     {
         var req=(HttpWebRequest)WebRequest.Create(BaseUrl+route);
         req.Method=method;req.AllowAutoRedirect=false;req.Timeout=8000;req.ReadWriteTimeout=8000;
-        req.Accept="application/json";req.UserAgent="CafeFlore-POS-TEST/1.0";req.CachePolicy=new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
+        req.Accept="application/json";req.UserAgent="CafeFlore-POS-TEST/1.1";req.CachePolicy=new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
         if(token!=null)req.Headers["X-Flore-Device"]=token;
         try {
             if(body!=null){req.ContentType="application/json";req.Headers["Origin"]=Origin;byte[] bytes=Encoding.UTF8.GetBytes(Serializer().Serialize(body));req.ContentLength=bytes.Length;using(Stream input=req.GetRequestStream())input.Write(bytes,0,bytes.Length);Array.Clear(bytes,0,bytes.Length);}
@@ -173,6 +222,19 @@ internal static class Api
         if(!Rules.ValidToken(token))throw new ApiFailure(401);
         Feed result=Request<Feed>("pos-feed","GET",token,null);Rules.ValidateFeed(result);return result;
     }
+    internal static CommunicationsFeed PollCommunications(string token)
+    {
+        if(!Rules.ValidToken(token))throw new ApiFailure(401);
+        var result=Request<CommunicationsFeed>("pos-communications","GET",token,null);Rules.ValidateCommunications(result);return result;
+    }
+    internal static AckResult Acknowledge(string token,Communication item)
+    {
+        if(!Rules.ValidToken(token))throw new ApiFailure(401);
+        var result=Request<AckResult>("pos-communication-ack","POST",token,new {id=item.id,revision=item.revision,occurrence_day=item.occurrence_day});
+        if(result==null||!result.ok)throw new InvalidDataException();
+        return result;
+    }
+
 }
 
 internal sealed class Notifier : ApplicationContext
@@ -185,10 +247,11 @@ internal sealed class Notifier : ApplicationContext
     private readonly ToolStripMenuItem refresh;
     private readonly StateStore store=StateStore.Default();
     private LocalState state=new LocalState();
-    private bool polling,pairing,exiting,allowPoll=true;
+    private bool polling,pairing,acknowledging,exiting,allowPoll=true;
     private bool firstTick=true;
     private readonly bool background;
-    private Banner banner;
+    private Form banner;
+    private Communication visibleNotice;
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
 
     internal Notifier(bool background)
@@ -198,6 +261,8 @@ internal sealed class Notifier : ApplicationContext
         pair=new ToolStripMenuItem("Sparuj urządzenie TEST",null,(s,e)=>Pair());
         refresh=new ToolStripMenuItem("Sprawdź teraz",null,(s,e)=>Poll());
         var menu=new ContextMenuStrip();menu.Items.Add(status);menu.Items.Add(new ToolStripSeparator());menu.Items.Add(pair);menu.Items.Add(refresh);
+        menu.Items.Add(new ToolStripMenuItem("Pokaż aktualny komunikat",null,(s,e)=>Poll(true)));
+        menu.Items.Add(new ToolStripMenuItem("Próba kliknięcia komunikatu",null,(s,e)=>DemoCommunication()));
         menu.Items.Add(new ToolStripMenuItem("Próba banera (15 sekund)",null,(s,e)=>ShowBanner("Kontrola porządku","Lokalna próba — bez połączenia z zadaniami.")));
         menu.Items.Add(new ToolStripSeparator());menu.Items.Add(new ToolStripMenuItem("Zakończ moduł",null,(s,e)=>ExitThread()));
         tray=new NotifyIcon{Icon=SystemIcons.Information,Visible=true,ContextMenuStrip=menu,Text="Cafe Flore TEST"};
@@ -217,7 +282,8 @@ internal sealed class Notifier : ApplicationContext
     }
     private void Pair()
     {
-        if(exiting||polling||pairing)return;
+        if(exiting||polling||pairing||acknowledging)return;
+        CloseBanner();
         pairing=true;Busy(true);
         try{
             using(var dialog=new PairDialog()){
@@ -230,14 +296,21 @@ internal sealed class Notifier : ApplicationContext
         }finally{pairing=false;Busy(false);}
         if(allowPoll)Poll();
     }
-    private void Poll()
+    private void Poll(bool replay=false)
     {
-        if(exiting||polling||pairing||!allowPoll||!Rules.ValidToken(state.token))return;
+        if(exiting||polling||pairing||acknowledging||!allowPoll||!Rules.ValidToken(state.token))return;
         polling=true;Busy(true);string token=state.token;
-        var worker=new BackgroundWorker();worker.DoWork+=(s,e)=>e.Result=Api.Poll(token);
+        var worker=new BackgroundWorker();worker.DoWork+=(s,e)=>{
+            var result=new PollResult{Tasks=Api.Poll(token)};
+            try{result.Communications=Api.PollCommunications(token);}
+            catch(ApiFailure ex){result.CommunicationsStatus=ex.Status;}
+            catch{result.CommunicationsStatus=0;}
+            e.Result=result;
+        };
         worker.RunWorkerCompleted+=(s,e)=>{
-            polling=false;worker.Dispose();if(exiting)return;Busy(false);
+            polling=false;worker.Dispose();if(exiting)return;Busy(acknowledging);
             if(e.Error!=null){
+                if(!acknowledging)CloseBanner();
                 var failure=e.Error as ApiFailure;
                 if(failure!=null&&failure.Status==401){allowPoll=false;SetStatus("Dostęp wygasł lub cofnięty. Sparuj ponownie.");}
                 else if(failure!=null&&failure.Status==403){allowPoll=false;SetStatus("Serwer odrzucił instalację TEST. Skontaktuj się z właścicielem.");}
@@ -245,29 +318,93 @@ internal sealed class Notifier : ApplicationContext
                 return;
             }
             try{
-                var feed=(Feed)e.Result;var pending=Rules.Pending(feed,state);
-                if(pending.Count==0){SetStatus("Połączono · "+DateTime.Now.ToString("HH:mm"));return;}
-                int total=0;foreach(var group in pending)total+=group.count;
-                string title=pending.Count==1?Rules.Labels[pending[0].category]:"Masz obowiązki do wykonania";
-                string detail=pending.Count==1?pending[0].time+" · Do wykonania: "+total:"Do wykonania: "+total+" · "+pending.Count+" grup(y)";
-                // Persist reservation first: a restart won't replay the same group.
-                var next=Rules.Mark(feed,state,pending);
-                store.Save(next);
-                if(!ShowBanner(title,detail)){try{store.Save(state);}catch{allowPoll=false;}SetStatus("Nie można wyświetlić banera bez zmiany fokusu.");return;}
-                state=next;SetStatus("Wyświetlono przypomnienie · "+DateTime.Now.ToString("HH:mm"));
+                var result=(PollResult)e.Result;var feed=result.Tasks;
+                var comm=result.Communications;
+                if(comm!=null&&feed.day!=comm.day)comm=null; // midnight between requests
+                if(visibleNotice!=null&&!acknowledging&&(comm==null||!comm.ready||!comm.items.Exists(item=>item.Key==visibleNotice.Key)))CloseBanner();
+                // Do not replace a currently visible banner or interrupt an acknowledgement.
+                if(banner!=null||acknowledging)return;
+                if(result.CommunicationsStatus==401){allowPoll=false;SetStatus("Dostęp wygasł. Sparuj ponownie.");return;}
+                var pending=Rules.Pending(feed,state);
+                // Required task reminders have priority over automatic communications.
+                if(!replay&&pending.Count>0){
+                    int total=0;foreach(var group in pending)total+=group.count;
+                    string title=pending.Count==1?Rules.Labels[pending[0].category]:"Masz obowiązki do wykonania";
+                    string detail=pending.Count==1?pending[0].time+" · Do wykonania: "+total:"Do wykonania: "+total+" · "+pending.Count+" grup(y)";
+                    var marked=Rules.Mark(feed,state,pending);
+                    store.Save(marked);
+                    if(!ShowBanner(title,detail)){try{store.Save(state);}catch{allowPoll=false;}SetStatus("Nie można wyświetlić banera bez zmiany fokusu.");return;}
+                    state=marked;SetStatus("Wyświetlono przypomnienie · "+DateTime.Now.ToString("HH:mm"));return;
+                }
+                if(comm!=null&&comm.ready){
+                    var notices=Rules.PendingCommunications(comm,state,replay);
+                    if(notices.Count>0){
+                        var item=notices[0];var next=Rules.MarkCommunication(item,state);
+                        store.Save(next);
+                        if(!ShowCommunication(item,false)){try{store.Save(state);}catch{allowPoll=false;}SetStatus("Nie można pokazać komunikatu bez zmiany fokusu.");return;}
+                        state=next;SetStatus("Komunikat POS · "+DateTime.Now.ToString("HH:mm"));return;
+                    }
+                }
+                if(replay){
+                    SetStatus(comm!=null&&comm.ready?"Brak aktualnych komunikatów":result.CommunicationsStatus==403?"Sparuj urządzenie kodem z komunikatami POS":"Komunikaty POS niedostępne.");
+                    return;
+                }
+                SetStatus("Połączono · "+DateTime.Now.ToString("HH:mm"));
             }catch{SetStatus("Błąd zapisu lub danych — przypomnienie wstrzymane.");}
+        };worker.RunWorkerAsync();
+    }
+    private void DemoCommunication()
+    {
+        if(polling||acknowledging||pairing||banner!=null)return;
+        ShowCommunication(new Communication{title="Próba lokalna",message="Dotknij przycisku, aby sprawdzić, czy baner pozwala kliknąć bez przełączania okna SOGA. To nie jest rzeczywisty komunikat.",show_until="--:--"},true);
+    }
+    private bool ShowCommunication(Communication item,bool demo)
+    {
+        if(banner!=null)return false;
+        IntPtr previous=GetForegroundWindow();
+        try{
+            var form=new CommunicationBanner(Screen.FromHandle(previous).WorkingArea,item,demo);
+            banner=form;visibleNotice=demo?null:item;
+            form.ConfirmClicked+=(s,e)=>{if(demo){form.Complete("Próba kliknięcia OK — bez zapisu.");hide.Stop();hide.Interval=2200;hide.Start();}else Acknowledge(item,form);};
+            form.LaterClicked+=(s,e)=>{if(!acknowledging)CloseBanner();};
+            form.Show();
+            if(GetForegroundWindow()!=previous){CloseBanner();return false;}
+            hide.Interval=45000;hide.Start();return true;
+        }catch{CloseBanner();return false;}
+    }
+    private void Acknowledge(Communication item,CommunicationBanner form)
+    {
+        if(exiting||acknowledging||form!=banner)return;
+        if(!Rules.ValidToken(state.token)){form.Complete("Brak parowania. Otwórz moduł TEST.");return;}
+        acknowledging=true;hide.Stop();Busy(true);form.Working();
+        string token=state.token;
+        var worker=new BackgroundWorker();worker.DoWork+=(s,e)=>e.Result=Api.Acknowledge(token,item);
+        worker.RunWorkerCompleted+=(s,e)=>{
+            acknowledging=false;worker.Dispose();if(exiting)return;Busy(polling);
+            if(form!=banner)return;
+            if(e.Error==null){
+                form.Complete("Potwierdzono — stanowisko POS.");
+                SetStatus("Komunikat potwierdzony.");hide.Interval=2200;hide.Start();return;
+            }
+            var fail=e.Error as ApiFailure;
+            if(fail!=null&&(fail.Status==401||fail.Status==403||fail.Status==409||fail.Status==404)){
+                form.Complete("Komunikat już niedostępny lub brak dostępu.");hide.Interval=4500;hide.Start();
+                if(fail.Status==401)allowPoll=false;
+                SetStatus("Nie zapisano nowego potwierdzenia.");return;
+            }
+            form.Retry("Nie potwierdzono zapisu. Spróbuj ponownie.");hide.Interval=45000;hide.Start();
         };worker.RunWorkerAsync();
     }
     private bool ShowBanner(string title,string detail)
     {
-        CloseBanner();IntPtr previous=GetForegroundWindow();
+        if(banner!=null)return false;IntPtr previous=GetForegroundWindow();
         try{
             banner=new Banner(Screen.FromHandle(previous).WorkingArea,title,detail);banner.Show();
             if(GetForegroundWindow()!=previous){CloseBanner();return false;}
-            hide.Start();return true;
+            hide.Interval=15000;hide.Start();return true;
         }catch{CloseBanner();return false;}
     }
-    private void CloseBanner(){hide.Stop();if(banner!=null){banner.Close();banner.Dispose();banner=null;}}
+    private void CloseBanner(){hide.Stop();visibleNotice=null;if(banner!=null){banner.Close();banner.Dispose();banner=null;}}
     protected override void ExitThreadCore(){exiting=true;timer.Stop();CloseBanner();tray.Visible=false;base.ExitThreadCore();}
     protected override void Dispose(bool disposing){if(disposing){timer.Dispose();hide.Dispose();tray.ContextMenuStrip.Dispose();tray.Dispose();}base.Dispose(disposing);}
 }
@@ -281,7 +418,7 @@ internal sealed class PairDialog : Form
     internal PairResult Result;
     internal PairDialog(){
         Text="Café Flore · parowanie TEST";StartPosition=FormStartPosition.CenterScreen;FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;MinimizeBox=false;ShowInTaskbar=true;ClientSize=new Size(410,206);
-        var label=new Label{Text="Na laptopie: Ustawienia → Powiadomienia na POS · TEST → Wygeneruj kod. Wpisz jednorazowy kod tutaj.",Location=new Point(16,14),Size=new Size(378,52)};
+        var label=new Label{Text="Na laptopie: Ustawienia → Powiadomienia na POS · TEST → wybierz właściwy kod. Wpisz go tutaj.",Location=new Point(16,14),Size=new Size(378,52)};
         code.Location=new Point(16,72);code.Width=378;code.MaxLength=32;code.CharacterCasing=CharacterCasing.Upper;
         info.Location=new Point(16,102);info.Size=new Size(378,50);info.Text="Kod ważny 10 minut. Nie używaj PIN-u pracownika.";
         submit.Text="Sparuj TEST";submit.Location=new Point(274,159);submit.Size=new Size(120,33);submit.Click+=(s,e)=>StartPair();
@@ -313,6 +450,40 @@ internal sealed class Banner : Form
     protected override void OnPaint(PaintEventArgs e){base.OnPaint(e);using(Font header=new Font("Segoe UI",11,FontStyle.Bold))using(Font body=new Font("Segoe UI",10,FontStyle.Regular))using(Brush white=new SolidBrush(Color.White))using(Brush accent=new SolidBrush(Color.FromArgb(208,229,188))){e.Graphics.FillRectangle(accent,0,0,5,Height);e.Graphics.DrawString("Café Flore · TEST",header,white,new RectangleF(16,10,Width-24,26));e.Graphics.DrawString(title,body,white,new RectangleF(16,40,Width-24,24));e.Graphics.DrawString(detail,body,accent,new RectangleF(16,69,Width-24,32));}}
 }
 
+// Interactive only within this small popup. No activation on appearance or mouse click.
+internal sealed class CommunicationBanner : Form
+{
+    private const int WS_EX_NOACTIVATE=0x08000000, WS_EX_TOOLWINDOW=0x80, WM_MOUSEACTIVATE=0x21, MA_NOACTIVATE=3;
+    private readonly Button confirm, later;
+    private readonly Label info;
+    private readonly UiTimer arm=new UiTimer();
+    internal event EventHandler ConfirmClicked, LaterClicked;
+    internal CommunicationBanner(Rectangle area,Communication item,bool demo)
+    {
+        Text="Café Flore · Komunikat TEST";FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;
+        StartPosition=FormStartPosition.Manual;AutoScaleMode=AutoScaleMode.None;TopMost=true;
+        BackColor=Color.FromArgb(43,74,58);ForeColor=Color.White;
+        int w=Math.Min(420,Math.Max(240,area.Width-24)),h=Math.Min(330,Math.Max(230,area.Height-24));
+        ClientSize=new Size(w,h);Location=new Point(Math.Max(area.Left,area.Right-w-12),area.Top+12);
+        var heading=new Label{Text=demo?"Café Flore · PRÓBA":"Café Flore · KOMUNIKAT TEST",Location=new Point(14,9),Size=new Size(w-28,22),ForeColor=Color.FromArgb(208,229,188),Font=new Font("Segoe UI",10,FontStyle.Bold)};
+        var message=new TextBox{Text=item.title+"\r\n\r\n"+item.message,Location=new Point(14,35),Size=new Size(w-28,h-119),Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,TabStop=false,BorderStyle=BorderStyle.None,BackColor=BackColor,ForeColor=ForeColor,Font=new Font("Segoe UI",11)};
+        info=new Label{Text=demo?"Próba bez zapisu":"Ważne do "+item.show_until+" · potwierdza stanowisko POS",Location=new Point(14,h-79),Size=new Size(w-28,32),ForeColor=Color.FromArgb(208,229,188),Font=new Font("Segoe UI",9)};
+        confirm=new Button{Text="Przyjęłam do wiadomości",Location=new Point(14,h-43),Size=new Size(w-130,34),FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(208,229,188),ForeColor=Color.FromArgb(29,55,43),Font=new Font("Segoe UI",10,FontStyle.Bold),TabStop=false,Enabled=false};
+        later=new Button{Text="Później",Location=new Point(w-108,h-43),Size=new Size(94,34),FlatStyle=FlatStyle.Flat,BackColor=BackColor,ForeColor=ForeColor,TabStop=false,Enabled=false};
+        confirm.Click+=(s,e)=>{if(ConfirmClicked!=null)ConfirmClicked(this,EventArgs.Empty);};
+        later.Click+=(s,e)=>{if(LaterClicked!=null)LaterClicked(this,EventArgs.Empty);};
+        Controls.AddRange(new Control[]{heading,message,info,confirm,later});
+        arm.Interval=1100;arm.Tick+=(s,e)=>{arm.Stop();confirm.Enabled=true;later.Enabled=true;};Shown+=(s,e)=>arm.Start();
+    }
+    internal void Working(){arm.Stop();confirm.Enabled=false;later.Enabled=false;info.Text="Zapisywanie na serwerze…";}
+    internal void Retry(string text){info.Text=text;confirm.Enabled=true;later.Enabled=true;}
+    internal void Complete(string text){info.Text=text;confirm.Enabled=false;later.Enabled=false;}
+    protected override bool ShowWithoutActivation{get{return true;}}
+    protected override CreateParams CreateParams{get{var cp=base.CreateParams;cp.ExStyle|=WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW;return cp;}}
+    protected override void WndProc(ref Message m){if(m.Msg==WM_MOUSEACTIVATE){m.Result=new IntPtr(MA_NOACTIVATE);return;}base.WndProc(ref m);}
+    protected override void Dispose(bool disposing){if(disposing)arm.Dispose();base.Dispose(disposing);}
+}
+
 internal static class SelfTest
 {
     internal static int Run(){
@@ -326,6 +497,20 @@ internal static class SelfTest
             var future=new Feed{day="2026-12-31",expiresAt=1999999999,groups=new List<Group>{new Group{category="tidy",time="11:00",count=1,key="2026-12-31|tidy|11:00"}}};Check(Rules.Pending(future,marked).Count==1);
             var store=new StateStore(Path.Combine(dir,"state.bin"));store.Save(state);Check(store.Load().token==token);store.Save(marked);Check(Rules.Pending(feed,store.Load()).Count==0);
             Check(!Encoding.UTF8.GetString(File.ReadAllBytes(Path.Combine(dir,"state.bin"))).Contains(token));
+            var notice=new Communication{id="12345678-1234-1234-1234-123456789abc",title="Fixture",message="Synthetic instruction",occurrence_day=feed.day,revision=1,show_from="11:00",show_until="12:00"};
+            var communications=new CommunicationsFeed{day=feed.day,version=1,ready=true,items=new List<Communication>{notice}};
+            Check(Rules.PendingCommunications(communications,marked,false).Count==1);
+            var withNotice=Rules.MarkCommunication(notice,marked);store.Save(withNotice);
+            var restored=store.Load();
+            Check(Rules.Pending(feed,restored).Count==0);
+            Check(Rules.PendingCommunications(communications,restored,false).Count==0);
+            Check(Rules.PendingCommunications(communications,restored,true).Count==1);
+            notice.revision=2;Check(Rules.PendingCommunications(communications,restored,false).Count==1);
+            notice.revision=1;Check(Rules.Pending(future,restored).Count==1);
+            communications.items.Add(notice);
+            bool invalid=false;try{Rules.ValidateCommunications(communications);}catch(InvalidDataException){invalid=true;}Check(invalid);
+            communications.items.RemoveAt(1);communications.ready=false;
+            invalid=false;try{Rules.ValidateCommunications(communications);}catch(InvalidDataException){invalid=true;}Check(invalid);
             feed.groups.Add(group);bool rejected=false;try{Rules.ValidateFeed(feed);}catch(InvalidDataException){rejected=true;}Check(rejected);
             return 0;
         }catch{return 1;}finally{if(Directory.Exists(dir))Directory.Delete(dir,true);}
