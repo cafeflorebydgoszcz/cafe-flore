@@ -383,7 +383,8 @@ internal sealed class Notifier : ApplicationContext
             acknowledging=false;worker.Dispose();if(exiting)return;Busy(polling);
             if(form!=banner)return;
             if(e.Error==null){
-                form.Complete("Potwierdzono — stanowisko POS.");
+                var result=(AckResult)e.Result;
+                form.Complete(result.alreadyAcknowledged?"Komunikat już potwierdzony.":"Potwierdzono — stanowisko POS.");
                 SetStatus("Komunikat potwierdzony.");hide.Interval=2200;hide.Start();return;
             }
             var fail=e.Error as ApiFailure;
